@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stock Scanner Pro ⚡</title>
+
+  <!-- Bootstrap 5 Dark -->
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+  />
+  <!-- Bootstrap Icons -->
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css"
+    rel="stylesheet"
+  />
+  <!-- Google Fonts: Space Mono + Inter -->
+  <link
+    href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@300;400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <!-- Socket.IO client -->
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <!-- Chart.js for gauge -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <style>
+    :root {
+      --clr-bg:      #0d0f14;
+      --clr-surface: #13161e;
+      --clr-border:  #1f2434;
+      --clr-accent:  #00e5ff;
+      --clr-green:   #00e676;
+      --clr-red:     #ff5252;
+      --clr-amber:   #ffab00;
+      --clr-text:    #e2e8f0;
+      --clr-muted:   #64748b;
+      --font-mono:   'Space Mono', monospace;
+      --font-body:   'Inter', sans-serif;
+      --radius:      12px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-body);
+      background: var(--clr-bg);
+      color: var(--clr-text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Noise grain overlay ────────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none; z-index: 9999; opacity: .6;
+    }
+
+    /* ── Topbar ─────────────────────────────────────────────── */
+    .topbar {
+      background: var(--clr-surface);
+      border-bottom: 1px solid var(--clr-border);
+      padding: 14px 28px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .topbar .brand {
+      font-family: var(--font-mono);
+      font-size: 1.1rem;
+      color: var(--clr-accent);
+      letter-spacing: .08em;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .topbar .brand .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--clr-green);
+      animation: pulse-dot 1.5s ease-in-out infinite;
+    }
+    @keyframes pulse-dot {
+      0%,100% { box-shadow: 0 0 0 0 rgba(0,230,118,.6); }
+      50%      { box-shadow: 0 0 0 8px rgba(0,230,118,0); }
+    }
+    .ws-badge {
+      font-family: var(--font-mono);
+      font-size: .65rem;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(0,230,118,.12);
+      color: var(--clr-green);
+      border: 1px solid rgba(0,230,118,.3);
+    }
+    .ws-badge.disconnected {
+      background: rgba(255,82,82,.1);
+      color: var(--clr-red);
+      border-color: rgba(255,82,82,.3);
+    }
+
+    /* ── Cards ──────────────────────────────────────────────── */
+    .card-panel {
+      background: var(--clr-surface);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+    }
+    .card-panel h6 {
+      font-size: .7rem;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: var(--clr-muted);
+      margin-bottom: 16px;
+      display: flex; align-items: center; gap: 6px;
+    }
+
+    /* ── Stat chips ─────────────────────────────────────────── */
+    .stat-chip {
+      display: flex; flex-direction: column;
+      background: rgba(255,255,255,.04);
+      border: 1px solid var(--clr-border);
+      border-radius: 8px;
+      padding: 12px 16px;
+      flex: 1;
+    }
+    .stat-chip .label { font-size: .65rem; color: var(--clr-muted); text-transform: uppercase; letter-spacing: .1em; }
+    .stat-chip .value { font-family: var(--font-mono); font-size: 1.4rem; color: var(--clr-accent); margin-top: 4px; }
+
+    /* ── Signal list ────────────────────────────────────────── */
+    #signal-list { max-height: 460px; overflow-y: auto; }
+    #signal-list::-webkit-scrollbar { width: 4px; }
+    #signal-list::-webkit-scrollbar-track { background: transparent; }
+    #signal-list::-webkit-scrollbar-thumb { background: var(--clr-border); border-radius: 4px; }
+
+    .signal-row {
+      display: grid;
+      grid-template-columns: 110px 1fr 1fr 90px;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px;
+      border-radius: 8px;
+      background: rgba(255,255,255,.03);
+      border: 1px solid var(--clr-border);
+      margin-bottom: 8px;
+      animation: slide-in .35s cubic-bezier(.22,.61,.36,1) both;
+    }
+    @keyframes slide-in {
+      from { opacity: 0; transform: translateX(-18px); }
+      to   { opacity: 1; transform: none; }
+    }
+    .signal-row .sym {
+      font-family: var(--font-mono);
+      font-size: .82rem;
+      color: var(--clr-accent);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .signal-row .meta { font-size: .72rem; color: var(--clr-muted); }
+    .signal-row .feat { font-size: .7rem; color: var(--clr-muted); font-family: var(--font-mono); }
+
+    /* Confidence bar */
+    .conf-bar {
+      height: 6px; border-radius: 3px;
+      background: rgba(255,255,255,.08);
+      overflow: hidden; margin-top: 4px;
+    }
+    .conf-fill {
+      height: 100%; border-radius: 3px;
+      transition: width .6s ease;
+    }
+    .conf-text {
+      font-family: var(--font-mono);
+      font-size: .75rem;
+      font-weight: 700;
+    }
+
+    /* ── Gauge ──────────────────────────────────────────────── */
+    #gauge-wrap { position: relative; width: 220px; height: 130px; margin: 0 auto; }
+    #gauge-wrap canvas { position: absolute; top: 0; left: 0; }
+    .gauge-label {
+      position: absolute;
+      bottom: 0; left: 50%;
+      transform: translateX(-50%);
+      font-family: var(--font-mono);
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--clr-accent);
+    }
+    .gauge-sublabel {
+      text-align: center;
+      font-size: .65rem;
+      color: var(--clr-muted);
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      margin-top: 6px;
+    }
+
+    /* ── Tick grid ──────────────────────────────────────────── */
+    #tick-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: 8px;
+    }
+    .tick-cell {
+      background: rgba(255,255,255,.03);
+      border: 1px solid var(--clr-border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      transition: border-color .3s;
+    }
+    .tick-cell.up   { border-color: rgba(0,230,118,.4); }
+    .tick-cell.down { border-color: rgba(255,82,82,.4); }
+    .tick-cell .t-sym { font-family: var(--font-mono); font-size: .7rem; color: var(--clr-muted); }
+    .tick-cell .t-price {
+      font-family: var(--font-mono); font-size: .95rem;
+      color: var(--clr-text); margin-top: 2px;
+    }
+    .tick-cell.up   .t-price { color: var(--clr-green); }
+    .tick-cell.down .t-price { color: var(--clr-red); }
+
+    /* ── Toast ──────────────────────────────────────────────── */
+    #toast-area {
+      position: fixed; bottom: 24px; right: 24px; z-index: 9000;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .toast-pill {
+      background: var(--clr-surface);
+      border: 1px solid var(--clr-accent);
+      border-radius: 999px;
+      padding: 8px 18px;
+      font-family: var(--font-mono);
+      font-size: .75rem;
+      color: var(--clr-accent);
+      box-shadow: 0 0 20px rgba(0,229,255,.2);
+      animation: toast-in .3s ease both, toast-out .4s 3.5s ease both;
+    }
+    @keyframes toast-in  { from { opacity:0; transform:translateY(12px);} to {opacity:1;transform:none;} }
+    @keyframes toast-out { from { opacity:1;} to {opacity:0; transform:translateY(-6px);} }
+
+    /* ── Empty state ────────────────────────────────────────── */
+    .empty-state {
+      text-align: center; padding: 40px 0;
+      color: var(--clr-muted); font-size: .8rem;
+    }
+    .empty-state i { font-size: 2.5rem; display: block; margin-bottom: 12px; opacity: .3; }
+
+    /* ── Responsive tweaks ──────────────────────────────────── */
+    @media (max-width: 768px) {
+      .signal-row { grid-template-columns: 1fr 1fr; }
+      .signal-row .feat { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Topbar ─────────────────────────────────────────────────────────────── -->
+<div class="topbar">
+  <div class="brand">
+    <div class="dot"></div>
+    STOCK SCANNER PRO
+  </div>
+  <div class="d-flex align-items-center gap-3">
+    <span class="text-muted" style="font-size:.72rem; font-family:var(--font-mono);" id="clock">--:--:--</span>
+    <span class="ws-badge disconnected" id="ws-status">● WS OFFLINE</span>
+  </div>
+</div>
+
+<!-- ── Main Grid ──────────────────────────────────────────────────────────── -->
+<div class="container-fluid p-4">
+  <div class="row g-3">
+
+    <!-- Stat Row -->
+    <div class="col-12">
+      <div class="d-flex gap-3 flex-wrap">
+        <div class="stat-chip">
+          <span class="label">Signals Today</span>
+          <span class="value" id="stat-signals">0</span>
+        </div>
+        <div class="stat-chip">
+          <span class="label">Avg Confidence</span>
+          <span class="value" id="stat-conf">—</span>
+        </div>
+        <div class="stat-chip">
+          <span class="label">Symbols Watched</span>
+          <span class="value">10</span>
+        </div>
+        <div class="stat-chip">
+          <span class="label">WS Ticks</span>
+          <span class="value" id="stat-ticks">0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Signal Feed ───────────────────────────────────────────────────── -->
+    <div class="col-lg-8">
+      <div class="card-panel h-100">
+        <h6><i class="bi bi-broadcast-pin text-info"></i> Live Signal Feed</h6>
+        <div id="signal-list">
+          <div class="empty-state" id="no-signals">
+            <i class="bi bi-radar"></i>
+            Scanning markets… signals will appear here.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Right Column ──────────────────────────────────────────────────── -->
+    <div class="col-lg-4 d-flex flex-column gap-3">
+
+      <!-- Market Sentiment Gauge -->
+      <div class="card-panel">
+        <h6><i class="bi bi-activity text-warning"></i> Market Sentiment</h6>
+        <div id="gauge-wrap">
+          <canvas id="gauge-canvas" width="220" height="130"></canvas>
+          <div class="gauge-label" id="gauge-pct">50%</div>
+        </div>
+        <div class="gauge-sublabel" id="gauge-label">Neutral</div>
+        <div class="mt-3 d-flex justify-content-between" style="font-size:.65rem; color:var(--clr-muted);">
+          <span>0 Bearish</span><span>Bullish 100</span>
+        </div>
+      </div>
+
+      <!-- Manual Scan -->
+      <div class="card-panel">
+        <h6><i class="bi bi-search text-info"></i> Manual Scan</h6>
+        <div class="input-group input-group-sm">
+          <input
+            id="manual-sym"
+            type="text"
+            class="form-control"
+            placeholder="e.g. RELIANCE"
+            style="background:#0d0f14; border-color:var(--clr-border); color:var(--clr-text);"
+          />
+          <button class="btn btn-outline-info btn-sm" onclick="manualScan()">Scan</button>
+        </div>
+        <div id="manual-result" class="mt-2" style="font-size:.72rem; color:var(--clr-muted);"></div>
+      </div>
+
+    </div>
+
+    <!-- ── Tick Grid ─────────────────────────────────────────────────────── -->
+    <div class="col-12">
+      <div class="card-panel">
+        <h6><i class="bi bi-graph-up text-success"></i> Live Ticks</h6>
+        <div id="tick-grid">
+          <div class="text-muted" style="font-size:.72rem; grid-column:1/-1;">
+            Waiting for WebSocket ticks…
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /row -->
+</div>
+
+<!-- ── Toast Area ─────────────────────────────────────────────────────────── -->
+<div id="toast-area"></div>
+
+<!-- ─────────────────────────────────────────────────────────────────────────── -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+/* ── State ─────────────────────────────────────────────────────────────────── */
+let signals = [];
+let tickCount = 0;
+let gaugeChart = null;
+let tickCells = {};
+
+/* ── Clock ─────────────────────────────────────────────────────────────────── */
+function updateClock() {
+  document.getElementById('clock').textContent =
+    new Date().toLocaleTimeString('en-IN', { hour12: false });
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+/* ── Gauge ─────────────────────────────────────────────────────────────────── */
+function buildGauge() {
+  const ctx = document.getElementById('gauge-canvas').getContext('2d');
+  gaugeChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      datasets: [{
+        data: [50, 50],
+        backgroundColor: ['#00e676', '#1f2434'],
+        borderWidth: 0,
+        circumference: 180,
+        rotation: 270,
+      }]
+    },
+    options: {
+      cutout: '78%',
+      animation: { duration: 800, easing: 'easeInOutQuart' },
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+    }
+  });
+}
+
+function updateGauge(pct, label) {
+  if (!gaugeChart) return;
+  const val = Math.max(0, Math.min(100, pct));
+  const color = val > 60 ? '#00e676' : val < 40 ? '#ff5252' : '#ffab00';
+  gaugeChart.data.datasets[0].data = [val, 100 - val];
+  gaugeChart.data.datasets[0].backgroundColor = [color, '#1f2434'];
+  gaugeChart.update();
+  document.getElementById('gauge-pct').textContent = val + '%';
+  document.getElementById('gauge-label').textContent = label;
+  document.getElementById('gauge-pct').style.color = color;
+}
+
+/* ── Signal row renderer ────────────────────────────────────────────────────── */
+function confColor(c) {
+  if (c >= 80) return '#00e676';
+  if (c >= 60) return '#ffab00';
+  return '#ff5252';
+}
+
+function renderSignalRow(s) {
+  const color = confColor(s.confidence);
+  const feat = s.features || {};
+  return `
+    <div class="signal-row">
+      <div>
+        <div class="sym">${s.symbol}</div>
+        <div class="meta">${s.timestamp}</div>
+      </div>
+      <div>
+        <div style="font-size:.68rem; color:var(--clr-muted); margin-bottom:3px;">AI Confidence</div>
+        <div class="conf-bar"><div class="conf-fill" style="width:${s.confidence}%; background:${color};"></div></div>
+      </div>
+      <div class="feat">
+        RSI: ${feat.rsi ?? '—'} &nbsp; Vol×: ${feat.vol_ratio ?? '—'}<br/>
+        ATR%: ${feat.atr_pct ?? '—'} &nbsp; BB: ${feat.bb_width ?? '—'}
+      </div>
+      <div style="text-align:right;">
+        <span class="conf-text" style="color:${color};">${s.confidence.toFixed(1)}%</span><br/>
+        <span style="font-size:.6rem; color:var(--clr-muted);">${s.type || 'BREAKOUT'}</span>
+      </div>
+    </div>`;
+}
+
+function renderSignals() {
+  const list = document.getElementById('signal-list');
+  const noSig = document.getElementById('no-signals');
+  document.getElementById('stat-signals').textContent = signals.length;
+
+  if (signals.length === 0) { noSig.style.display = ''; list.innerHTML = ''; list.appendChild(noSig); return; }
+  noSig.style.display = 'none';
+  list.innerHTML = signals.slice(0, 50).map(renderSignalRow).join('');
+
+  const confs = signals.map(s => s.confidence).filter(Boolean);
+  document.getElementById('stat-conf').textContent =
+    confs.length ? (confs.reduce((a,b) => a+b, 0)/confs.length).toFixed(1)+'%' : '—';
+}
+
+/* ── Tick grid ─────────────────────────────────────────────────────────────── */
+function updateTickCell(tick) {
+  const sid = String(tick.security_id ?? '');
+  if (!sid) return;
+
+  const ltp = (tick.LTP ?? tick.last_traded_price ?? 0).toFixed(2);
+  const prev = tickCells[sid]?.price ?? ltp;
+  const dir  = ltp > prev ? 'up' : ltp < prev ? 'down' : '';
+
+  tickCells[sid] = { price: ltp, symbol: tick.symbol ?? sid };
+
+  const grid = document.getElementById('tick-grid');
+  let cell = document.getElementById('tick-' + sid);
+  if (!cell) {
+    if (grid.querySelector('.text-muted')) grid.innerHTML = '';
+    cell = document.createElement('div');
+    cell.id = 'tick-' + sid;
+    cell.className = 'tick-cell';
+    grid.appendChild(cell);
+  }
+  cell.className = 'tick-cell ' + dir;
+  cell.innerHTML = `<div class="t-sym">${tick.symbol ?? sid}</div><div class="t-price">₹${ltp}</div>`;
+
+  tickCount++;
+  document.getElementById('stat-ticks').textContent = tickCount;
+}
+
+/* ── Toast ─────────────────────────────────────────────────────────────────── */
+function toast(msg) {
+  const area = document.getElementById('toast-area');
+  const el = document.createElement('div');
+  el.className = 'toast-pill';
+  el.textContent = msg;
+  area.appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
+/* ── Manual scan ────────────────────────────────────────────────────────────── */
+async function manualScan() {
+  const sym = document.getElementById('manual-sym').value.trim().toUpperCase();
+  if (!sym) return;
+  const res = document.getElementById('manual-result');
+  res.textContent = 'Scanning…';
+  try {
+    const r = await fetch('/api/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbol: sym })
+    });
+    const d = await r.json();
+    const flag = d.signal ? '🟢 SIGNAL DETECTED' : '🔵 No signal';
+    res.innerHTML = `<strong style="color:${d.signal?'#00e676':'#64748b'}">${flag}</strong>
+      &nbsp; Conf: <strong>${d.confidence}%</strong>`;
+    if (d.signal) toast(`⚡ ${sym} breakout detected @ ${d.confidence}%`);
+  } catch(e) {
+    res.textContent = 'Error: ' + e.message;
+  }
+}
+
+/* ── Socket.IO ──────────────────────────────────────────────────────────────── */
+const socket = io({ transports: ['websocket', 'polling'] });
+
+socket.on('connect', () => {
+  document.getElementById('ws-status').textContent = '● WS LIVE';
+  document.getElementById('ws-status').classList.remove('disconnected');
+  toast('WebSocket connected');
+});
+socket.on('disconnect', () => {
+  document.getElementById('ws-status').textContent = '● WS OFFLINE';
+  document.getElementById('ws-status').classList.add('disconnected');
+});
+
+socket.on('init_signals', (data) => {
+  signals = data || [];
+  renderSignals();
+});
+
+socket.on('signal_update', (sig) => {
+  signals.unshift(sig);
+  if (signals.length > 100) signals.pop();
+  renderSignals();
+  toast(`⚡ ${sig.symbol} — ${sig.confidence}% confidence`);
+});
+
+socket.on('sentiment_update', (data) => {
+  updateGauge(data.gauge_pct, data.overall_label);
+});
+
+socket.on('tick_update', (tick) => {
+  updateTickCell(tick);
+});
+
+/* ── Boot ───────────────────────────────────────────────────────────────────── */
+buildGauge();
+</script>
+</body>
+</html>

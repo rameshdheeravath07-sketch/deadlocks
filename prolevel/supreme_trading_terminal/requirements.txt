@@ -1,0 +1,29 @@
+# ── Core ──────────────────────────────────────────────────────────────────────
+flask==3.0.3
+flask-socketio==5.3.6
+eventlet==0.36.1
+ujson==5.10.0
+numpy==1.26.4
+scipy==1.13.1
+pandas==2.2.2           # only for offline training, never in the hot path
+
+# ── DhanHQ ────────────────────────────────────────────────────────────────────
+dhanhq==2.0.3           # pip install dhanhq
+
+# ── ML / AI ───────────────────────────────────────────────────────────────────
+scikit-learn==1.5.0
+xgboost==2.0.3
+lightgbm==4.3.0
+torch==2.3.0            # CPU-only for Codespaces; GPU auto-detected at runtime
+transformers==4.41.2    # FinBERT
+prophet==1.1.5
+
+# ── NLP ───────────────────────────────────────────────────────────────────────
+requests==2.32.3
+beautifulsoup4==4.12.3
+
+# ── Utilities ─────────────────────────────────────────────────────────────────
+python-dotenv==1.0.1
+pytz==2024.1
+redis==5.0.4            # optional caching layer
+gunicorn==22.0.0

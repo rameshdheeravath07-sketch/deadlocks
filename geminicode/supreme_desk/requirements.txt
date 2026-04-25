@@ -1,0 +1,41 @@
+# ── Core ─────────────────────────────────────────────────────────────
+flask==3.0.3
+flask-socketio==5.3.6
+flask-caching==2.3.0
+python-dotenv==1.0.1
+gunicorn==22.0.0
+eventlet==0.36.1
+
+# ── DhanHQ v2.0 ───────────────────────────────────────────────────────
+dhanhq==2.0.1
+
+# ── Tree Models ───────────────────────────────────────────────────────
+xgboost==2.1.1
+lightgbm==4.4.0
+scikit-learn==1.5.1
+
+# ── Hyperparameter Tuning ─────────────────────────────────────────────
+optuna==3.6.1
+joblib==1.4.2
+
+# ── Deep Learning (CPU) ───────────────────────────────────────────────
+torch==2.3.1+cpu
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+# ── Forecasting ──────────────────────────────────────────────────────
+prophet==1.1.5
+
+# ── NLP / Sentiment ──────────────────────────────────────────────────
+transformers==4.42.4
+sentencepiece==0.2.0
+
+# ── Numerical / Data ─────────────────────────────────────────────────
+numpy==1.26.4
+pandas==2.2.2
+scipy==1.13.1
+yfinance==0.2.41
+
+# ── Async / Feeds ────────────────────────────────────────────────────
+aiohttp==3.9.5
+feedparser==6.0.11
+requests==2.32.3

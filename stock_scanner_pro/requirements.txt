@@ -1,0 +1,24 @@
+# ─── Core ─────────────────────────────────────────────────────────────────────
+flask>=3.0.0
+flask-socketio>=5.3.6
+flask-limiter>=3.5.0
+python-dotenv>=1.0.0
+eventlet>=0.35.2
+
+# ─── DhanHQ ───────────────────────────────────────────────────────────────────
+dhanhq>=2.0.0
+
+# ─── Data / ML ────────────────────────────────────────────────────────────────
+pandas>=2.2.0
+numpy>=1.26.0
+scikit-learn>=1.4.0
+ta>=0.11.0                # Technical Analysis library
+
+# ─── NLP / Sentiment ──────────────────────────────────────────────────────────
+transformers>=4.40.0
+torch>=2.2.0              # CPU-only is fine; remove if using GPU build
+requests>=2.31.0
+beautifulsoup4>=4.12.0
+
+# ─── Async helpers ────────────────────────────────────────────────────────────
+apscheduler>=3.10.4

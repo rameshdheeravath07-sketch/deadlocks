@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>SUPREME DESK — Quant Terminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700;900&display=swap" rel="stylesheet"/>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<style>
+/* ═══════════════════════════════════════════════════════
+   SUPREME DESK — Bloomberg Terminal Aesthetic
+   Amber / Phosphor Green on Near-Black
+   ═══════════════════════════════════════════════════════ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  /* Palette */
+  --bg0:      #040608;
+  --bg1:      #080c10;
+  --bg2:      #0b1016;
+  --bg3:      #0f161e;
+  --line:     #14202c;
+  --line2:    #1a2a38;
+
+  --amber:    #ffb000;
+  --amber2:   #e09000;
+  --amber3:   #8a5800;
+
+  --phosphor: #39ff14;
+  --phos2:    #26cc0e;
+  --phos3:    #0e5206;
+
+  --bear:     #ff3838;
+  --bear2:    #cc2222;
+
+  --ice:      #4af0ff;
+  --ice2:     #29b8cc;
+
+  --text:     #d0c090;
+  --text2:    #8a7850;
+  --text3:    #3a3020;
+
+  --warn:     #ff8c00;
+  --red:      #ff0000;
+
+  --font-term:  'Share Tech Mono', monospace;
+  --font-ui:    'Exo 2', sans-serif;
+}
+
+html,body{height:100%;background:var(--bg0);color:var(--text);
+  font-family:var(--font-term);font-size:12px;overflow:hidden;}
+
+/* ══ SCANLINE OVERLAY ════════════════════════════════════ */
+body::after{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:9999;
+  background:repeating-linear-gradient(
+    0deg, transparent, transparent 2px,
+    rgba(0,0,0,0.04) 2px, rgba(0,0,0,0.04) 4px
+  );
+}
+
+/* ══ LAYOUT ══════════════════════════════════════════════ */
+.desk{
+  display:grid;
+  grid-template-rows:40px 1fr 190px 28px;
+  height:100vh; gap:0;
+}
+.row-main{
+  display:grid;
+  grid-template-columns:280px 1fr 260px;
+  gap:1px; background:var(--line);
+  overflow:hidden;
+}
+
+/* ══ TOPBAR ══════════════════════════════════════════════ */
+.topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 16px; background:var(--bg1);
+  border-bottom:1px solid var(--amber3);
+}
+.brand{
+  font-family:var(--font-ui);font-weight:900;font-size:16px;
+  letter-spacing:4px; color:var(--amber);
+  text-shadow:0 0 16px rgba(255,176,0,0.5);
+}
+.brand sub{font-weight:300;font-size:10px;color:var(--text2);letter-spacing:1px;}
+.topbar-right{display:flex;gap:12px;align-items:center;}
+.chip{
+  font-size:10px;padding:1px 7px;border:1px solid var(--line2);
+  border-radius:1px;color:var(--text2);letter-spacing:0.5px;
+}
+.chip.ok{border-color:var(--phos2);color:var(--phosphor);}
+.chip.warn{border-color:var(--warn);color:var(--warn);}
+.chip.red{border-color:var(--red);color:var(--red);animation:blink 0.7s infinite;}
+#clock{color:var(--amber);letter-spacing:1px;font-size:12px;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+
+/* ══ PANELS ══════════════════════════════════════════════ */
+.panel{background:var(--bg1);display:flex;flex-direction:column;overflow:hidden;}
+.ph{
+  padding:5px 12px;border-bottom:1px solid var(--line2);
+  font-family:var(--font-ui);font-weight:700;font-size:10px;
+  letter-spacing:2px;text-transform:uppercase;
+  display:flex;align-items:center;justify-content:space-between;
+  flex-shrink:0;
+}
+.ph-label{color:var(--amber2);}
+.ph-tag{color:var(--text3);font-family:var(--font-term);font-weight:400;
+        font-size:9px;letter-spacing:1px;}
+.pb{overflow-y:auto;flex:1;padding:8px;}
+.pb::-webkit-scrollbar{width:2px;}
+.pb::-webkit-scrollbar-thumb{background:var(--line2);}
+
+/* ══ [A] INTRADAY PULSE ══════════════════════════════════ */
+#panel-intra{grid-column:1;overflow:hidden;}
+.intra-card{
+  padding:8px;margin-bottom:5px;
+  border:1px solid var(--line2);border-left:3px solid var(--line2);
+  background:var(--bg2);border-radius:1px;
+  transition:border-color 0.3s;
+}
+.intra-card.bull{border-left-color:var(--phosphor);}
+.intra-card.bear{border-left-color:var(--bear);}
+.intra-card.frozen{border-left-color:var(--text3);opacity:0.6;}
+.intra-card.blocked{border-left-color:var(--warn);opacity:0.7;}
+
+.ic-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;}
+.ic-sym{font-family:var(--font-ui);font-weight:700;font-size:13px;color:var(--amber);}
+.ic-dir{font-size:11px;font-weight:700;letter-spacing:1px;}
+.dir-bull{color:var(--phosphor);}
+.dir-bear{color:var(--bear);}
+.dir-neutral{color:var(--text2);}
+.dir-frozen{color:var(--text3);}
+.dir-blocked{color:var(--warn);}
+
+.ic-contract{font-size:10px;color:var(--ice);margin-bottom:4px;letter-spacing:0.5px;}
+.ic-ready{font-size:9px;font-weight:700;padding:1px 5px;border-radius:1px;
+          background:rgba(57,255,20,0.1);color:var(--phosphor);border:1px solid var(--phos3);}
+.ic-notready{font-size:9px;color:var(--text3);padding:1px 5px;
+             border:1px solid var(--line);border-radius:1px;}
+
+.exit-grid{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-top:4px;}
+.ex-cell{padding:3px 5px;background:var(--bg3);border-radius:1px;}
+.ex-lbl{font-size:8px;color:var(--text3);letter-spacing:0.5px;text-transform:uppercase;}
+.ex-val{font-size:11px;font-weight:700;}
+.ex-val.entry{color:var(--amber);}
+.ex-val.t1{color:var(--phos2);}
+.ex-val.t2{color:var(--phosphor);text-shadow:0 0 6px rgba(57,255,20,0.3);}
+.ex-val.sl{color:var(--bear);}
+.ex-val.rr{color:var(--ice);}
+
+.theta-note{font-size:9px;color:var(--warn);margin-top:3px;letter-spacing:0.5px;}
+
+/* ══ [B] WEEKLY SWING + FORECASTS ════════════════════════ */
+#panel-centre{grid-column:2;display:flex;flex-direction:column;overflow:hidden;}
+.centre-tabs{display:flex;border-bottom:1px solid var(--line2);flex-shrink:0;}
+.ctab{
+  padding:6px 16px;font-family:var(--font-ui);font-size:10px;
+  font-weight:700;letter-spacing:2px;cursor:pointer;
+  color:var(--text2);border-bottom:2px solid transparent;
+  transition:all 0.2s;
+}
+.ctab.active{color:var(--amber);border-bottom-color:var(--amber);}
+.tab-pane{display:none;flex:1;overflow:hidden;}
+.tab-pane.active{display:flex;flex-direction:column;}
+
+/* Swing table */
+.swing-table{width:100%;border-collapse:collapse;table-layout:fixed;}
+.swing-table th{
+  font-family:var(--font-ui);font-size:9px;font-weight:700;
+  letter-spacing:1.5px;text-transform:uppercase;color:var(--text3);
+  padding:5px 7px;border-bottom:1px solid var(--line2);
+  text-align:left;position:sticky;top:0;background:var(--bg1);white-space:nowrap;
+}
+.swing-table td{
+  padding:6px 7px;border-bottom:1px solid var(--line);
+  font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.swing-table tr:hover td{background:rgba(255,176,0,0.03);}
+
+/* Forecast table */
+.fore-table{width:100%;border-collapse:collapse;table-layout:fixed;}
+.fore-table th{
+  font-family:var(--font-ui);font-size:9px;font-weight:700;
+  letter-spacing:1.5px;color:var(--text3);
+  padding:5px 7px;border-bottom:1px solid var(--line2);text-align:left;
+  position:sticky;top:0;background:var(--bg1);white-space:nowrap;
+}
+.fore-table td{
+  padding:6px 7px;border-bottom:1px solid var(--line);font-size:11px;
+}
+.fore-table tr:hover td{background:rgba(57,255,20,0.02);}
+
+.sym{font-family:var(--font-ui);font-weight:700;font-size:13px;color:var(--amber);}
+.ltp-val{font-family:var(--font-ui);font-weight:600;}
+
+.pbar-wrap{height:4px;background:var(--bg3);border-radius:1px;margin-top:2px;}
+.pbar{height:100%;border-radius:1px;transition:width 0.5s;}
+
+.dots-row{display:flex;gap:3px;}
+.dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
+
+/* ══ [C] MACRO HUB ═══════════════════════════════════════ */
+#panel-macro{grid-column:3;overflow:hidden;}
+.macro-verdict{
+  text-align:center;padding:10px;margin-bottom:8px;
+  font-family:var(--font-ui);font-weight:900;font-size:16px;
+  letter-spacing:3px;border-radius:1px;
+}
+.mv-clear{background:rgba(57,255,20,0.08);color:var(--phosphor);
+          border:1px solid var(--phos3);}
+.mv-block{background:rgba(255,56,56,0.1);color:var(--bear);
+          border:1px solid var(--bear2);animation:blink 1s infinite;}
+
+.gate-row{
+  display:grid;grid-template-columns:24px 1fr auto 38px;
+  align-items:center;gap:6px;padding:6px 4px;
+  border-bottom:1px solid var(--line);
+}
+.gate-icon{font-size:13px;font-weight:700;}
+.gate-icon.ok{color:var(--phosphor);}
+.gate-icon.fail{color:var(--bear);}
+.gate-name{font-family:var(--font-ui);font-size:11px;font-weight:600;color:var(--text);}
+.gate-val{font-size:11px;font-weight:700;text-align:right;}
+.gate-dir{font-size:10px;font-weight:700;}
+.gd-bull{color:var(--phosphor);}
+.gd-bear{color:var(--bear);}
+.gd-neu{color:var(--text2);}
+
+.risk-state-box{
+  margin-top:8px;padding:8px;text-align:center;
+  font-family:var(--font-ui);font-size:13px;font-weight:700;
+  letter-spacing:2px;border-radius:1px;
+}
+.rsb-norm{background:rgba(57,255,20,0.07);color:var(--phosphor);border:1px solid var(--phos3);}
+.rsb-watch{background:rgba(255,176,0,0.1);color:var(--amber);border:1px solid var(--amber3);}
+.rsb-bs{background:rgba(255,140,0,0.1);color:var(--warn);border:1px solid rgba(255,140,0,0.4);}
+.rsb-freeze{background:rgba(255,0,0,0.12);color:var(--red);
+            border:1px solid var(--red);animation:blink 0.6s infinite;}
+
+#red-alert-bar{
+  display:none;padding:5px;margin-top:5px;text-align:center;
+  background:rgba(255,0,0,0.2);border:1px solid var(--red);
+  color:var(--red);font-weight:700;font-size:10px;letter-spacing:1px;
+  animation:blink 0.6s infinite;
+}
+#red-alert-bar.show{display:block;}
+
+.bs-ev{
+  padding:5px 8px;margin-top:4px;
+  border-left:2px solid var(--bear);background:rgba(255,56,56,0.05);
+}
+.bs-sym{font-family:var(--font-ui);font-weight:700;color:var(--bear);font-size:11px;}
+.bs-meta{font-size:9px;color:var(--text3);margin-top:1px;}
+.bs-sigma{color:var(--warn);}
+
+.clear-btn{
+  width:100%;margin-top:8px;padding:5px;background:transparent;
+  border:1px solid var(--line2);color:var(--text2);cursor:pointer;
+  font-family:var(--font-term);font-size:9px;letter-spacing:1px;
+  border-radius:1px;transition:all 0.2s;
+}
+.clear-btn:hover{border-color:var(--warn);color:var(--warn);}
+
+/* ══ BOTTOM BARS ═════════════════════════════════════════ */
+.bottom-news{
+  background:var(--bg1);border-top:1px solid var(--line2);
+  display:flex; overflow:hidden;
+}
+.news-label{
+  padding:0 12px;display:flex;align-items:center;
+  border-right:1px solid var(--line2);background:var(--bg2);
+  font-family:var(--font-ui);font-size:9px;font-weight:700;
+  letter-spacing:2px;color:var(--amber2);flex-shrink:0;
+}
+.news-scroll-area{
+  display:flex;overflow-x:auto;overflow-y:hidden;flex:1;
+  align-items:stretch;gap:0;
+  scrollbar-width:none;
+}
+.news-scroll-area::-webkit-scrollbar{display:none;}
+.ni{
+  flex:0 0 auto;width:230px;padding:6px 10px;
+  border-right:1px solid var(--line);display:flex;
+  flex-direction:column;gap:3px;cursor:default;
+  transition:background 0.2s;
+}
+.ni:hover{background:rgba(255,176,0,0.03);}
+.ni.mover{background:rgba(255,140,0,0.05);border-left:2px solid var(--warn);}
+.ni.mover .ni-title{color:var(--warn);font-weight:700;}
+.ni-cat{font-size:8px;letter-spacing:1.5px;color:var(--text3);text-transform:uppercase;}
+.ni-cat.geo{color:#ff8c00;}.ni-cat.reg{color:var(--ice2);}.ni-cat.corp{color:var(--amber2);}
+.ni-title{font-size:10px;color:var(--text);line-height:1.35;}
+.ni-footer{display:flex;gap:8px;align-items:center;}
+.ni-dir{font-size:10px;font-weight:700;}
+.nd-bull{color:var(--phosphor);}.nd-bear{color:var(--bear);}.nd-neu{color:var(--text2);}
+.ni-ts{font-size:9px;color:var(--text3);}
+.mover-tag{font-size:8px;padding:1px 4px;background:rgba(255,140,0,0.15);
+           color:var(--warn);border:1px solid rgba(255,140,0,0.3);}
+
+/* Status bar */
+.statusbar{
+  display:flex;align-items:center;gap:0;
+  background:var(--bg2);border-top:1px solid var(--line);
+  font-size:9px;color:var(--text3);letter-spacing:0.5px;overflow:hidden;
+}
+.sb-cell{
+  padding:0 10px;border-right:1px solid var(--line);height:100%;
+  display:flex;align-items:center;gap:5px;white-space:nowrap;
+}
+.sb-cell:last-child{flex:1;overflow:hidden;}
+#sb-ticker-text{color:var(--amber2);}
+
+/* ══ SCROLLBAR GLOBAL ════════════════════════════════════ */
+::-webkit-scrollbar{width:2px;height:2px;}
+::-webkit-scrollbar-track{background:var(--bg0);}
+::-webkit-scrollbar-thumb{background:var(--line2);}
+
+/* ══ RESPONSIVE ══════════════════════════════════════════ */
+@media(max-width:1100px){
+  .row-main{grid-template-columns:1fr;grid-template-rows:auto auto auto;}
+  .desk{grid-template-rows:40px auto auto auto 28px;overflow-y:auto;}
+}
+</style>
+</head>
+<body>
+<div class="desk">
+
+<!-- ══ TOPBAR ══════════════════════════════════════════════ -->
+<header class="topbar">
+  <div class="brand">SUPREME DESK <sub>NSE FnO Quant Terminal v2.0</sub></div>
+  <div class="topbar-right">
+    <span id="sys-chip"  class="chip">BOOTING</span>
+    <span id="ml-chip"   class="chip">ML INIT</span>
+    <span id="risk-chip" class="chip">RISK: NORM</span>
+    <span id="macro-chip" class="chip">MACRO: --</span>
+    <span id="clock">--:--:--</span>
+  </div>
+</header>
+
+<!-- ══ MAIN ROW ════════════════════════════════════════════ -->
+<div class="row-main">
+
+  <!-- [A] INTRADAY PULSE ──────────────────────────────────── -->
+  <section class="panel" id="panel-intra">
+    <div class="ph">
+      <span class="ph-label">[A] INTRADAY PULSE</span>
+      <span class="ph-tag" id="theta-global">THETA: FULL</span>
+    </div>
+    <div class="pb" id="intra-body">
+      <div style="color:var(--text3);text-align:center;padding:20px;">
+        Initialising signals…
+      </div>
+    </div>
+  </section>
+
+  <!-- [B] CENTRE — Swing + Forecast ──────────────────────── -->
+  <section class="panel" id="panel-centre">
+    <div class="centre-tabs">
+      <div class="ctab active" onclick="switchTab('swing')">
+        [B] WEEKLY SWING
+      </div>
+      <div class="ctab" onclick="switchTab('forecast')">
+        ML FORECAST
+      </div>
+    </div>
+
+    <!-- Swing pane -->
+    <div id="pane-swing" class="tab-pane active">
+      <div style="flex:1;overflow-y:auto;">
+        <table class="swing-table">
+          <thead>
+            <tr>
+              <th style="width:80px">SYMBOL</th>
+              <th style="width:65px">SIGNAL</th>
+              <th style="width:70px">ENTRY</th>
+              <th style="width:75px">TGT LOW</th>
+              <th style="width:75px">TGT HIGH</th>
+              <th style="width:75px">TRAIL SL</th>
+              <th style="width:70px">EMA-20</th>
+              <th style="width:80px">EXIT DATE</th>
+              <th style="width:50px">R:R</th>
+              <th style="width:55px">UPSIDE</th>
+            </tr>
+          </thead>
+          <tbody id="swing-tbody">
+            <tr><td colspan="10" style="padding:20px;text-align:center;color:var(--text3);">
+              Loading swing signals…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Forecast pane -->
+    <div id="pane-forecast" class="tab-pane">
+      <div style="flex:1;overflow-y:auto;">
+        <table class="fore-table">
+          <thead>
+            <tr>
+              <th style="width:80px">SYMBOL</th>
+              <th style="width:65px">30-MIN</th>
+              <th style="width:65px">8-DAY</th>
+              <th style="width:50px">CONF-I</th>
+              <th style="width:50px">CONF-S</th>
+              <th style="width:70px">LTP</th>
+              <th style="width:60px">OI</th>
+              <th style="width:150px">MODEL MIX (8 models)</th>
+            </tr>
+          </thead>
+          <tbody id="fore-tbody">
+            <tr><td colspan="8" style="padding:20px;text-align:center;color:var(--text3);">
+              Loading forecasts…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- [C] MACRO HUB ──────────────────────────────────────── -->
+  <section class="panel" id="panel-macro">
+    <div class="ph">
+      <span class="ph-label">[C] MACRO GATEKEEPERS</span>
+      <span class="ph-tag">NUMPY · LIVE</span>
+    </div>
+    <div class="pb">
+      <div id="macro-verdict" class="macro-verdict mv-clear">MACRO: LOADING</div>
+
+      <div id="gates-container">
+        <!-- Filled by JS -->
+      </div>
+
+      <div style="height:8px;"></div>
+      <div style="font-size:9px;color:var(--text3);letter-spacing:1px;
+                  text-transform:uppercase;padding:4px 0;border-top:1px solid var(--line2);">
+        Nifty-Brent Correlation
+      </div>
+      <div style="padding:4px 0;font-size:11px;color:var(--ice);">
+        rho = <span id="corr-val">--</span>
+        <span id="corr-risk" style="margin-left:8px;font-size:9px;color:var(--warn);"></span>
+      </div>
+
+      <!-- BLACK SWAN -->
+      <div id="red-alert-bar">
+        [!] BLACK SWAN — ALL BUY SIGNALS FROZEN [!]
+      </div>
+      <div id="risk-state-box" class="risk-state-box rsb-norm">SYSTEM: NORMAL</div>
+      <div id="bs-events"></div>
+      <button class="clear-btn" onclick="clearRisk()">
+        [ OPERATOR CLEAR OVERRIDE ]
+      </button>
+    </div>
+  </section>
+
+</div>
+
+<!-- [D] NEWS SCROLLER ────────────────────────────────────── -->
+<div class="bottom-news">
+  <div class="news-label">LIVE<br/>FEED</div>
+  <div class="news-scroll-area" id="news-scroll"></div>
+</div>
+
+<!-- STATUS BAR ───────────────────────────────────────────── -->
+<div class="statusbar">
+  <div class="sb-cell">TIME: <span id="sb-time" style="color:var(--amber);">--:--:--</span></div>
+  <div class="sb-cell">SIGNALS: <span id="sb-signals" style="color:var(--phosphor);">--</span></div>
+  <div class="sb-cell">GEO RISK: <span id="sb-geo" style="color:var(--warn);">--</span></div>
+  <div class="sb-cell">MODE: <span id="sb-mode" style="color:var(--amber2);">SIM</span></div>
+  <div class="sb-cell" style="flex:1;overflow:hidden;">
+    <span id="sb-ticker-text" style="white-space:nowrap;">
+      Loading market data…
+    </span>
+  </div>
+</div>
+
+</div><!-- /desk -->
+
+<script>
+// ══ Clock ═══════════════════════════════════════════════════════
+function tick(){
+  const t=new Date().toLocaleTimeString("en-IN",{hour12:false});
+  document.getElementById("clock").textContent=t;
+  document.getElementById("sb-time").textContent=t;
+}
+setInterval(tick,1000); tick();
+
+// ══ Tab switching ════════════════════════════════════════════════
+let _activeTab="swing";
+function switchTab(name){
+  _activeTab=name;
+  document.querySelectorAll(".ctab").forEach(el=>{
+    el.classList.toggle("active", el.textContent.toLowerCase().includes(name==="swing"?"swing":"forecast"));
+  });
+  document.getElementById("pane-swing").classList.toggle("active",name==="swing");
+  document.getElementById("pane-forecast").classList.toggle("active",name==="forecast");
+}
+
+// ══ SocketIO ═════════════════════════════════════════════════════
+const socket=io();
+socket.on("update", data => {
+  updateTopbar(data);
+  updateIntraday(data.intraday, data.risk);
+  updateSwing(data.swing);
+  updateForecast(data.intraday);
+  updateMacro(data.macro, data.risk, data.geo_risk);
+  updateNews(data.news);
+  updateStatusBar(data);
+});
+socket.on("connect",()=>socket.emit("request"));
+
+// ══ Helpers ══════════════════════════════════════════════════════
+function dirTag(dir){
+  const map={
+    "BULLISH":'<span class="dir-bull">[^] BULL</span>',
+    "BEARISH":'<span class="dir-bear">[v] BEAR</span>',
+    "NEUTRAL":'<span class="dir-neutral">[&lt;&gt;] NEUT</span>',
+    "FROZEN": '<span class="dir-frozen">[--] FROZEN</span>',
+    "MACRO_BLOCKED":'<span class="dir-blocked">[!] MACRO</span>',
+  };
+  return map[dir]||'<span class="dir-neutral">[&lt;&gt;]</span>';
+}
+function dirCardClass(dir){
+  if(dir==="BULLISH")return"bull";
+  if(dir==="BEARISH")return"bear";
+  if(dir==="FROZEN")return"frozen";
+  if(dir==="MACRO_BLOCKED")return"blocked";
+  return"";
+}
+function colorForP(p){
+  return p>0.6?"var(--phosphor)":p<0.4?"var(--bear)":"var(--text2)";
+}
+function fmt(n,dec=2){return n?parseFloat(n).toFixed(dec):"--";}
+function fmtK(n){
+  if(!n)return"--";
+  if(n>=1e7)return(n/1e7).toFixed(1)+"Cr";
+  if(n>=1e5)return(n/1e5).toFixed(1)+"L";
+  if(n>=1e3)return(n/1e3).toFixed(0)+"K";
+  return String(n);
+}
+
+// ══ Topbar chips ══════════════════════════════════════════════════
+function updateTopbar(d){
+  const sc=document.getElementById("sys-chip");
+  sc.textContent=d.sys_ready?"LIVE":"BOOTING";
+  sc.className="chip "+(d.sys_ready?"ok":"");
+
+  const mc=document.getElementById("ml-chip");
+  mc.textContent=d.ml_ready?"ML READY":"ML INIT";
+  mc.className="chip "+(d.ml_ready?"ok":"");
+
+  const rc=document.getElementById("risk-chip");
+  const rmap={"NORMAL":"ok","WATCH":"warn","BLACK_SWAN":"warn","FREEZE":"red"};
+  rc.textContent="RISK: "+d.risk.state;
+  rc.className="chip "+(rmap[d.risk.state]||"");
+
+  const macroC=document.getElementById("macro-chip");
+  const mv=d.macro.macro_verdict||"--";
+  macroC.textContent="MACRO: "+mv;
+  macroC.className="chip "+(mv==="CLEAR"?"ok":mv==="BLOCKED"?"red":"");
+}
+
+// ══ [A] Intraday Pulse ════════════════════════════════════════════
+function updateIntraday(signals, risk){
+  if(!signals||!signals.length)return;
+
+  // Update global theta note from first signal
+  const first=signals[0];
+  document.getElementById("theta-global").textContent=
+    "THETA: "+(first.theta_factor>=1?"FULL":(first.theta_factor<=0?"CLOSED":
+    (first.theta_factor*100).toFixed(0)+"%"));
+
+  document.getElementById("intra-body").innerHTML=signals.map(s=>{
+    const dir=s.dir_intra;
+    const cls=dirCardClass(dir);
+    const hasSignal=s.signal_ready&&(dir==="BULLISH"||dir==="BEARISH");
+    return `
+    <div class="intra-card ${cls}">
+      <div class="ic-header">
+        <span class="ic-sym">${s.symbol}</span>
+        ${dirTag(dir)}
+      </div>
+      <div class="ic-contract">${s.contract||"--"}</div>
+      <div>
+        ${hasSignal
+          ? '<span class="ic-ready">[SIGNAL READY]</span>'
+          : '<span class="ic-notready">[NO SIGNAL]</span>'}
+        <span style="float:right;font-size:9px;color:var(--text2);">
+          LTP ₹${fmt(s.ltp)}
+        </span>
+      </div>
+      <div class="exit-grid">
+        <div class="ex-cell">
+          <div class="ex-lbl">ENTRY</div>
+          <div class="ex-val entry">₹${fmt(s.entry)}</div>
+        </div>
+        <div class="ex-cell">
+          <div class="ex-lbl">T1 SCALP</div>
+          <div class="ex-val t1">₹${fmt(s.t1)}</div>
+        </div>
+        <div class="ex-cell">
+          <div class="ex-lbl">T2 RIDE</div>
+          <div class="ex-val t2">₹${fmt(s.t2)}</div>
+        </div>
+        <div class="ex-cell">
+          <div class="ex-lbl">SL HARD</div>
+          <div class="ex-val sl">₹${fmt(s.sl)}</div>
+        </div>
+        <div class="ex-cell">
+          <div class="ex-lbl">ATR</div>
+          <div class="ex-val" style="color:var(--ice);">${fmt(s.atr)}</div>
+        </div>
+        <div class="ex-cell">
+          <div class="ex-lbl">R:R (T2)</div>
+          <div class="ex-val rr">${fmt(s.risk_reward_t2,1)}x</div>
+        </div>
+      </div>
+      <div class="theta-note">${s.theta_note||""}</div>
+    </div>`;
+  }).join("");
+}
+
+// ══ [B] Weekly Swing ══════════════════════════════════════════════
+function updateSwing(swings){
+  if(!swings||!swings.length)return;
+  document.getElementById("swing-tbody").innerHTML=swings.map(s=>{
+    const dir=s.dir_swing;
+    const upColor=dir==="BULLISH"?"var(--phosphor)":
+                  dir==="BEARISH"?"var(--bear)":"var(--text2)";
+    return `<tr>
+      <td><span class="sym">${s.symbol}</span></td>
+      <td>${dirTag(dir)}</td>
+      <td style="font-family:var(--font-ui);font-weight:600;">₹${fmt(s.entry)}</td>
+      <td style="color:var(--phos2);">₹${fmt(s.tgt_low)}</td>
+      <td style="color:var(--phosphor);font-weight:700;">₹${fmt(s.tgt_high)}</td>
+      <td style="color:var(--bear);">₹${fmt(s.trail_stop)}</td>
+      <td style="color:var(--ice);">₹${fmt(s.ema20)}</td>
+      <td style="color:var(--amber2);">${s.exit_date||"--"}</td>
+      <td style="color:var(--ice);font-weight:700;">${fmt(s.rr_ratio,1)}x</td>
+      <td style="color:${upColor};font-weight:700;">${fmt(s.potential_pct,1)}%</td>
+    </tr>`;
+  }).join("");
+}
+
+// ══ ML Forecast Tab ═══════════════════════════════════════════════
+function updateForecast(signals){
+  if(!signals||!signals.length)return;
+  const tbody=document.getElementById("fore-tbody");
+  tbody.innerHTML=signals.map(s=>{
+    const mp=s.model_probs||{};
+    const models=["xgb","rf","lgb","lstm","tft","cnn","rl","prophet"];
+    const dots=models.map(k=>{
+      const p=mp[k]||0.5;
+      const c=p>0.6?"var(--phosphor)":p<0.4?"var(--bear)":"var(--text2)";
+      return `<div class="dot" style="background:${c};opacity:${0.4+Math.abs(p-0.5)*1.2};"
+                title="${k.toUpperCase()} ${(p*100).toFixed(0)}%"></div>`;
+    }).join("");
+    const iconf=(s.conf_intra||0)*100;
+    const sconf=(s.conf_swing||0)*100;
+    return `<tr>
+      <td><span class="sym">${s.symbol}</span></td>
+      <td>${dirTag(s.dir_intra)}</td>
+      <td>${dirTag(s.dir_swing)}</td>
+      <td>
+        <div class="pbar-wrap">
+          <div class="pbar" style="width:${iconf.toFixed(0)}%;
+               background:${colorForP(s.p_intra||0.5)};"></div>
+        </div>
+        <span style="font-size:9px;color:var(--text2);">${iconf.toFixed(0)}%</span>
+      </td>
+      <td>
+        <div class="pbar-wrap">
+          <div class="pbar" style="width:${sconf.toFixed(0)}%;
+               background:${colorForP(s.p_swing||0.5)};"></div>
+        </div>
+        <span style="font-size:9px;color:var(--text2);">${sconf.toFixed(0)}%</span>
+      </td>
+      <td class="ltp-val" style="color:var(--amber);">₹${fmt(s.ltp)}</td>
+      <td style="color:var(--text2);">${fmtK(s.oi)}</td>
+      <td><div class="dots-row">${dots}</div>
+          <div style="font-size:8px;color:var(--text3);margin-top:1px;">
+            XGB RF LGB LSTM TFT CNN RL PRPH
+          </div>
+      </td>
+    </tr>`;
+  }).join("");
+}
+
+// ══ [C] Macro Hub ═════════════════════════════════════════════════
+function updateMacro(m, risk, geoRisk){
+  if(!m) return;
+  const ok=m.macro_ok;
+  const verd=document.getElementById("macro-verdict");
+  verd.textContent="MACRO: "+(m.macro_verdict||"--");
+  verd.className="macro-verdict "+(ok?"mv-clear":"mv-block");
+
+  const gates=[
+    {name:"BRENT CRUDE",val:m.brent,unit:"$/bbl",ok:m.brent_ok,dir:m.brent_dir,
+     note:m.brent>80?"HIGH OIL":"LOW OIL"},
+    {name:"USD/INR",   val:m.usdinr,unit:"",ok:m.usdinr_ok,dir:m.usdinr_dir,
+     note:m.usdinr>84?"RUPEE WEAK":"RUPEE OK"},
+    {name:"GIFT NIFTY PREM",val:m.gift_premium,unit:"%",ok:m.gift_ok,dir:m.gift_dir,
+     note:m.gift_premium>0?"RISK-ON":"RISK-OFF"},
+    {name:"NIFTY ROC-50",val:m.nifty_roc50,unit:"%",ok:m.nifty_ok,dir:m.nifty_dir,
+     note:m.nifty_roc50>0?"UPTREND":"DOWNTREND"},
+  ];
+  document.getElementById("gates-container").innerHTML=gates.map(g=>`
+    <div class="gate-row">
+      <span class="gate-icon ${g.ok?"ok":"fail"}">${g.ok?"[+]":"[-]"}</span>
+      <div>
+        <div class="gate-name">${g.name}</div>
+        <div style="font-size:9px;color:var(--text3);">${g.note}</div>
+      </div>
+      <span class="gate-val" style="color:${g.ok?"var(--phosphor)":"var(--bear)"};">
+        ${typeof g.val==="number"?g.val.toFixed(2):"--"}${g.unit}
+      </span>
+      <span class="gate-dir ${g.dir==="[^]"?"gd-bull":g.dir==="[v]"?"gd-bear":"gd-neu"}">
+        ${g.dir||"[<>]"}
+      </span>
+    </div>`).join("");
+
+  document.getElementById("corr-val").textContent=
+    typeof m.corr_risk==="number"?m.corr_risk.toFixed(3):"--";
+  document.getElementById("corr-risk").textContent=
+    m.corr_risk>0.6?"[!] STAGFLATION RISK":"";
+
+  // Risk state
+  const rsb=document.getElementById("risk-state-box");
+  const rmap={NORMAL:"rsb-norm",WATCH:"rsb-watch",BLACK_SWAN:"rsb-bs",FREEZE:"rsb-freeze"};
+  rsb.className="risk-state-box "+(rmap[risk.state]||"rsb-norm");
+  rsb.textContent="SYSTEM: "+risk.state;
+
+  document.getElementById("red-alert-bar").className=
+    "red-alert-bar "+(risk.freeze_buy?"show":"");
+
+  const ev=risk.events||[];
+  document.getElementById("bs-events").innerHTML=ev.map(e=>`
+    <div class="bs-ev">
+      <div class="bs-sym">[!] ${e.symbol} — ${e.severity}</div>
+      <div class="bs-meta">
+        ${e.trigger} · sigma=<span class="bs-sigma">${e.sigma}</span> · ${e.ts}
+      </div>
+    </div>`).join("");
+}
+
+// ══ [D] News Scroller ════════════════════════════════════════════
+let _newsCache=[];
+function updateNews(items){
+  if(!items||!items.length)return;
+  const uids=items.map(i=>i.uid).join("");
+  if(uids===_newsCache) return; _newsCache=uids;
+  const area=document.getElementById("news-scroll");
+  area.innerHTML=items.map(n=>{
+    const catC=n.category==="Geopolitical"?"geo":
+               n.category==="Regulatory"?"reg":"corp";
+    const dirC=n.dir==="[^]"?"bull":n.dir==="[v]"?"bear":"neu";
+    return `<div class="ni${n.mover?" mover":""}">
+      <span class="ni-cat ${catC}">${n.category.toUpperCase()}</span>
+      <div class="ni-title">${n.title}</div>
+      <div class="ni-footer">
+        <span class="ni-dir nd-${dirC}">${n.dir} ${Math.abs(n.sentiment||0).toFixed(2)}</span>
+        <span class="ni-ts">${n.ts}</span>
+        ${n.mover?'<span class="mover-tag">MOVER</span>':""}
+      </div>
+    </div>`;
+  }).join("");
+  // Auto-scroll ticker
+  if(items[0])
+    document.getElementById("sb-ticker-text").textContent=
+      items.slice(0,5).map(i=>`${i.dir} ${i.title}`).join("  //  ");
+}
+
+// ══ Status bar ════════════════════════════════════════════════════
+function updateStatusBar(d){
+  const buys=(d.intraday||[]).filter(s=>s.dir_intra==="BULLISH"&&s.signal_ready).length;
+  const sells=(d.intraday||[]).filter(s=>s.dir_intra==="BEARISH"&&s.signal_ready).length;
+  document.getElementById("sb-signals").textContent=
+    `[^] ${buys}  [v] ${sells}`;
+  document.getElementById("sb-geo").textContent=
+    d.geo_risk!=null?d.geo_risk.toFixed(3):"--";
+  document.getElementById("sb-mode").textContent=
+    d.sys_ready?"LIVE":"SIM";
+}
+
+// ══ Manual risk clear ════════════════════════════════════════════
+function clearRisk(){
+  fetch("/api/risk/clear",{method:"POST"}).then(()=>socket.emit("request"));
+}
+
+// Initial pull
+setTimeout(()=>socket.emit("request"), 600);
+</script>
+</body>
+</html>

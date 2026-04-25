@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SUPREME TRADING TERMINAL v3.0</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+<style>
+/* ── Bloomberg Terminal Aesthetic ─────────────────────────────────────────── */
+:root {
+  --bg:         #0a0a0a;
+  --bg-panel:   #111111;
+  --bg-card:    #181818;
+  --amber:      #ffb300;
+  --green:      #00e676;
+  --red:        #ff1744;
+  --cyan:       #00e5ff;
+  --muted:      #555555;
+  --border:     #2a2a2a;
+  --text:       #e0e0e0;
+  --font-mono:  "Courier New", "Lucida Console", monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-x: hidden;
+}
+/* ── Header ──────────────────────────────────────────────────────────────── */
+#header {
+  background: #050505;
+  border-bottom: 1px solid var(--amber);
+  padding: 6px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky; top: 0; z-index: 100;
+}
+#header .logo {
+  color: var(--amber);
+  font-size: 14px;
+  font-weight: bold;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+#header .macro-bar {
+  display: flex; gap: 24px;
+}
+.macro-item { color: var(--cyan); font-size: 11px; }
+.macro-item span { color: var(--amber); font-weight: bold; }
+#clock { color: var(--muted); font-size: 11px; }
+/* ── Geo Alert Banner ────────────────────────────────────────────────────── */
+#geo-alert-banner {
+  display: none;
+  background: var(--red);
+  color: #fff;
+  font-size: 13px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  text-align: center;
+  padding: 8px;
+  border-bottom: 2px solid #ff0000;
+  animation: blink 1s step-end infinite;
+  position: sticky; top: 39px; z-index: 99;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+/* ── Tabs ─────────────────────────────────────────────────────────────────── */
+#tabs {
+  display: flex;
+  gap: 0;
+  background: #050505;
+  border-bottom: 1px solid var(--border);
+}
+.tab {
+  padding: 8px 20px;
+  cursor: pointer;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  transition: all 0.15s;
+}
+.tab:hover  { color: var(--text); }
+.tab.active { color: var(--amber); border-bottom-color: var(--amber); }
+/* ── Layout ──────────────────────────────────────────────────────────────── */
+#content { padding: 12px; }
+.panel { display: none; }
+.panel.active { display: block; }
+/* ── Signal Table ────────────────────────────────────────────────────────── */
+.signal-table { width: 100%; border-collapse: collapse; }
+.signal-table th {
+  background: #111;
+  color: var(--amber);
+  padding: 6px 8px;
+  text-align: left;
+  font-size: 10px;
+  letter-spacing: 1px;
+  border-bottom: 1px solid var(--border);
+  position: sticky; top: 80px;
+}
+.signal-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.signal-table tr:hover td { background: #1e1e1e; }
+.dir-buy  { color: var(--green); font-weight: bold; }
+.dir-sell { color: var(--red); font-weight: bold; }
+.dir-hold { color: var(--muted); }
+.conf-bar-bg {
+  background: #222; width: 80px; height: 8px;
+  display: inline-block; vertical-align: middle;
+}
+.conf-bar-fill {
+  height: 100%;
+  background: var(--amber);
+  transition: width 0.3s;
+}
+.tag-rally {
+  background: var(--green);
+  color: #000;
+  padding: 1px 5px;
+  font-size: 9px;
+  font-weight: bold;
+  border-radius: 2px;
+  margin-left: 4px;
+}
+.tag-swan {
+  background: var(--red);
+  color: #fff;
+  padding: 1px 5px;
+  font-size: 9px;
+  font-weight: bold;
+  border-radius: 2px;
+}
+/* ── Sector Heatmap ──────────────────────────────────────────────────────── */
+#sector-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-top: 10px;
+}
+.sector-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 12px;
+  transition: background 0.4s;
+}
+.sector-card .sec-name {
+  color: var(--amber);
+  font-size: 11px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.sector-card .sec-change {
+  font-size: 22px;
+  font-weight: bold;
+}
+.sector-card .sec-dir { font-size: 18px; margin-left: 4px; }
+.sec-up   { color: var(--green); }
+.sec-down { color: var(--red); }
+.sec-flat { color: var(--muted); }
+/* ── Greeks Panel ─────────────────────────────────────────────────────────── */
+.greeks-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 12px;
+  width: 320px;
+  display: inline-block;
+  vertical-align: top;
+  margin: 6px;
+}
+.greeks-card .g-title { color: var(--cyan); margin-bottom: 8px; font-size: 12px; }
+.greeks-row { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid var(--border); }
+.greeks-row .g-label { color: var(--muted); }
+.greeks-row .g-val   { color: var(--amber); font-weight: bold; }
+/* ── Model Votes ─────────────────────────────────────────────────────────── */
+.model-votes { margin-top: 8px; }
+.mv-row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.mv-name { width: 90px; color: var(--muted); font-size: 10px; }
+.mv-bar-bg { flex: 1; height: 6px; background: #222; }
+.mv-bar-fill { height: 100%; background: var(--green); }
+.mv-val { width: 40px; text-align: right; color: var(--text); font-size: 10px; }
+/* ── Live Tick Ticker ─────────────────────────────────────────────────────── */
+#ticker {
+  background: #050505;
+  border-top: 1px solid var(--border);
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  height: 24px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+#ticker-inner {
+  display: flex; gap: 32px;
+  white-space: nowrap;
+  animation: scroll-left 40s linear infinite;
+}
+@keyframes scroll-left { from{transform:translateX(0)} to{transform:translateX(-50%)} }
+.tick-item { font-size: 10px; }
+.tick-item .t-sym { color: var(--amber); }
+.tick-item .t-ltp { color: var(--green); margin-left: 4px; }
+/* ── Scrollbar ────────────────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); }
+</style>
+</head>
+<body>
+
+<!-- RED ALERT BANNER -->
+<div id="geo-alert-banner">
+  [RED ALERT] GEOPOLITICAL RISK DETECTED -- <span id="geo-alert-text"></span>
+</div>
+
+<!-- HEADER -->
+<div id="header">
+  <div class="logo">SUPREME TERMINAL v3.0 &nbsp;|&nbsp; DHANHQ v2.0 &nbsp;|&nbsp; NSE 500 + FnO</div>
+  <div class="macro-bar">
+    <div class="macro-item">BRENT CRUDE: <span id="crude">--</span></div>
+    <div class="macro-item">USD/INR: <span id="usdinr">--</span></div>
+    <div class="macro-item">MKT STATUS: <span id="mkt-status" style="color:var(--green)">LIVE</span></div>
+  </div>
+  <div id="clock">--:--:--</div>
+</div>
+
+<!-- TABS -->
+<div id="tabs">
+  <div class="tab active" onclick="showTab('intraday')">INTRADAY PULSE</div>
+  <div class="tab" onclick="showTab('sector')">SECTOR PULSE</div>
+  <div class="tab" onclick="showTab('fno')">FnO + OPTIONS CHAIN</div>
+  <div class="tab" onclick="showTab('greeks')">OPTION GREEKS</div>
+  <div class="tab" onclick="showTab('alerts')">GEO ALERTS</div>
+</div>
+
+<!-- CONTENT -->
+<div id="content" style="padding-bottom: 30px;">
+
+  <!-- INTRADAY PULSE -->
+  <div id="panel-intraday" class="panel active">
+    <div style="color:var(--muted);font-size:10px;padding:6px 0;">
+      Sorted by ML Confidence Score &nbsp;|&nbsp; NEWS RALLY stocks pinned to top
+    </div>
+    <table class="signal-table" id="signal-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>SYMBOL</th>
+          <th>LTP</th>
+          <th>DIR</th>
+          <th>ML CONF</th>
+          <th>ATM STRIKE</th>
+          <th>DELTA</th>
+          <th>THETA/DAY</th>
+          <th>TARGET 1</th>
+          <th>TARGET 2</th>
+          <th>STOP LOSS</th>
+          <th>TAG</th>
+          <th>ISO SCORE</th>
+        </tr>
+      </thead>
+      <tbody id="signal-tbody"></tbody>
+    </table>
+  </div>
+
+  <!-- SECTOR PULSE -->
+  <div id="panel-sector" class="panel">
+    <div style="color:var(--muted);font-size:10px;padding:6px 0;">
+      Live sector heatmap -- updated every 5 seconds
+    </div>
+    <div id="sector-grid"></div>
+  </div>
+
+  <!-- FnO PANEL -->
+  <div id="panel-fno" class="panel">
+    <div style="color:var(--muted);font-size:10px;padding:6px 0;">
+      FnO Universe -- News Rally stocks pinned to top
+    </div>
+    <table class="signal-table" id="fno-table">
+      <thead>
+        <tr>
+          <th>#</th><th>SYMBOL</th><th>LTP</th><th>OPT TYPE</th>
+          <th>ATM</th><th>BS PRICE</th><th>DIRECTION</th><th>CONFIDENCE</th><th>TAG</th>
+        </tr>
+      </thead>
+      <tbody id="fno-tbody"></tbody>
+    </table>
+  </div>
+
+  <!-- GREEKS PANEL -->
+  <div id="panel-greeks" class="panel">
+    <div style="color:var(--muted);font-size:10px;padding:6px 0;">
+      Live Black-Scholes Greeks for top signals
+    </div>
+    <div id="greeks-container"></div>
+  </div>
+
+  <!-- GEO ALERTS PANEL -->
+  <div id="panel-alerts" class="panel">
+    <div style="color:var(--muted);font-size:10px;padding:6px 0;">
+      Geopolitical & Corporate news sentiment alerts (FinBERT)
+    </div>
+    <table class="signal-table">
+      <thead><tr><th>TIME</th><th>SCORE</th><th>HEADLINE</th></tr></thead>
+      <tbody id="alert-tbody"></tbody>
+    </table>
+  </div>
+
+</div>
+
+<!-- LIVE TICK TICKER -->
+<div id="ticker">
+  <div id="ticker-inner">
+    <span class="tick-item"><span class="t-sym">LOADING...</span><span class="t-ltp">--</span></span>
+  </div>
+</div>
+
+<script>
+// ── Socket.IO ────────────────────────────────────────────────────────────────
+const socket = io("/feed", { transports: ["websocket"] });
+
+// ── State ─────────────────────────────────────────────────────────────────────
+const signals      = {};
+const sectorState  = {};
+const geoAlerts    = [];
+const tickerItems  = {};
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function fmt(v, dec=2) { return (v !== undefined && v !== null) ? Number(v).toFixed(dec) : "--"; }
+function dirClass(d) { return d==="BUY"?"dir-buy":d==="SELL"?"dir-sell":"dir-hold"; }
+function confBar(c) {
+  const pct = Math.round(c * 100);
+  return `<div class="conf-bar-bg"><div class="conf-bar-fill" style="width:${pct}%"></div></div>
+          &nbsp;<span style="color:var(--amber)">${pct}%</span>`;
+}
+
+// ── Clock ─────────────────────────────────────────────────────────────────────
+setInterval(() => {
+  document.getElementById("clock").textContent =
+    new Date().toLocaleTimeString("en-IN", {timeZone:"Asia/Kolkata",hour12:false});
+}, 1000);
+
+// ── Tab switching ──────────────────────────────────────────────────────────────
+function showTab(name) {
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  document.getElementById("panel-" + name).classList.add("active");
+  event.target.classList.add("active");
+}
+
+// ── Macro ticks ───────────────────────────────────────────────────────────────
+socket.on("macro_tick", d => {
+  if (d.symbol === "BRENT_CRUDE") document.getElementById("crude").textContent   = fmt(d.ltp);
+  if (d.symbol === "USDINR")      document.getElementById("usdinr").textContent  = fmt(d.ltp, 4);
+});
+
+// ── Signal updates ────────────────────────────────────────────────────────────
+socket.on("signal_update", data => {
+  const sig = data.signal;
+  signals[sig.symbol] = sig;
+  updateTickerItem(sig);
+
+  if (data.top_list) renderSignalTable(data.top_list);
+  if (data.top_list) renderFnoTable(data.top_list);
+  renderGreeks(Object.values(signals).slice(0, 6));
+});
+
+// ── Sector pulse ──────────────────────────────────────────────────────────────
+socket.on("sector_pulse", data => {
+  const grid = document.getElementById("sector-grid");
+  grid.innerHTML = "";
+  for (const [sec, info] of Object.entries(data)) {
+    const chg  = info.change_pct || 0;
+    const cls  = chg > 0 ? "sec-up" : chg < 0 ? "sec-down" : "sec-flat";
+    const arrow = chg > 0 ? "[^]" : chg < 0 ? "[v]" : "[=]";
+    grid.innerHTML += `
+      <div class="sector-card" style="border-color:${chg>0?"var(--green)":chg<0?"var(--red)":"var(--border)"}">
+        <div class="sec-name">${sec}</div>
+        <div class="sec-change ${cls}">${fmt(chg,3)}% <span class="sec-dir">${arrow}</span></div>
+        <div style="color:var(--muted);font-size:10px;margin-top:4px">${info.members||0} STOCKS TRACKED</div>
+      </div>`;
+  }
+});
+
+// ── Geo alert ─────────────────────────────────────────────────────────────────
+socket.on("geo_alert", d => {
+  const banner = document.getElementById("geo-alert-banner");
+  banner.style.display = "block";
+  document.getElementById("geo-alert-text").textContent =
+    `SCORE:${d.score} | ${d.headline}`;
+  geoAlerts.unshift(d);
+  renderAlerts();
+  setTimeout(() => { banner.style.display = "none"; }, 30000);
+});
+
+// ── News rally ────────────────────────────────────────────────────────────────
+socket.on("news_rally", d => {
+  if (signals[d.symbol]) signals[d.symbol].rally_tag = "NEWS RALLY";
+});
+
+// ── Black swan ────────────────────────────────────────────────────────────────
+socket.on("black_swan_alert", d => {
+  const row = document.getElementById("row-" + d.symbol.replace(/[^a-z0-9]/gi,"_"));
+  if (row) row.style.background = "#1a0000";
+});
+
+// ── RENDER: Signal Table ─────────────────────────────────────────────────────
+function renderSignalTable(list) {
+  const tbody = document.getElementById("signal-tbody");
+  tbody.innerHTML = "";
+  list.forEach((sig, i) => {
+    const rowId = "row-" + sig.symbol.replace(/[^a-z0-9]/gi,"_");
+    tbody.innerHTML += `
+      <tr id="${rowId}">
+        <td style="color:var(--muted)">${i+1}</td>
+        <td style="color:var(--amber);font-weight:bold">${sig.symbol}</td>
+        <td>${fmt(sig.ltp)}</td>
+        <td class="${dirClass(sig.direction)}">${sig.direction}</td>
+        <td>${confBar(sig.confidence)}</td>
+        <td style="color:var(--cyan)">${fmt(sig.atm_strike)}</td>
+        <td>${fmt(sig.delta,4)}</td>
+        <td style="color:var(--red)">${fmt(sig.theta,4)}</td>
+        <td style="color:var(--green)">${fmt(sig.target1)}</td>
+        <td style="color:var(--green)">${fmt(sig.target2)}</td>
+        <td style="color:var(--red)">${fmt(sig.sl)}</td>
+        <td>${sig.rally_tag ? `<span class="tag-rally">${sig.rally_tag}</span>` : ""}
+            ${sig.black_swan ? `<span class="tag-swan">BLACK SWAN</span>` : ""}</td>
+        <td style="color:${sig.iso_score<-0.15?"var(--red)":"var(--muted)"}">${fmt(sig.iso_score,4)}</td>
+      </tr>`;
+  });
+}
+
+// ── RENDER: FnO Table ─────────────────────────────────────────────────────────
+function renderFnoTable(list) {
+  const tbody = document.getElementById("fno-tbody");
+  tbody.innerHTML = "";
+  list.forEach((sig, i) => {
+    tbody.innerHTML += `
+      <tr>
+        <td style="color:var(--muted)">${i+1}</td>
+        <td style="color:var(--amber);font-weight:bold">${sig.symbol}</td>
+        <td>${fmt(sig.ltp)}</td>
+        <td style="color:var(--cyan)">${sig.opt_type||"--"}</td>
+        <td>${fmt(sig.atm_strike)}</td>
+        <td style="color:var(--amber)">${fmt(sig.bs_price)}</td>
+        <td class="${dirClass(sig.direction)}">${sig.direction}</td>
+        <td>${confBar(sig.confidence)}</td>
+        <td>${sig.rally_tag ? `<span class="tag-rally">${sig.rally_tag}</span>` : ""}</td>
+      </tr>`;
+  });
+}
+
+// ── RENDER: Greeks ────────────────────────────────────────────────────────────
+function renderGreeks(list) {
+  const container = document.getElementById("greeks-container");
+  container.innerHTML = "";
+  list.filter(s => s.delta !== undefined).forEach(sig => {
+    const votes = sig.model_votes || {};
+    let votesHtml = "";
+    for (const [m, v] of Object.entries(votes)) {
+      votesHtml += `
+        <div class="mv-row">
+          <div class="mv-name">${m.toUpperCase()}</div>
+          <div class="mv-bar-bg"><div class="mv-bar-fill" style="width:${Math.round(v*100)}%"></div></div>
+          <div class="mv-val">${fmt(v*100,1)}%</div>
+        </div>`;
+    }
+    container.innerHTML += `
+      <div class="greeks-card">
+        <div class="g-title">${sig.symbol} &nbsp;|&nbsp; ${sig.opt_type||""} ATM ${fmt(sig.atm_strike)}</div>
+        <div class="greeks-row"><div class="g-label">DELTA</div><div class="g-val">${fmt(sig.delta,4)}</div></div>
+        <div class="greeks-row"><div class="g-label">THETA/DAY</div><div class="g-val" style="color:var(--red)">${fmt(sig.theta,4)}</div></div>
+        <div class="greeks-row"><div class="g-label">GAMMA</div><div class="g-val">${fmt(sig.gamma,6)}</div></div>
+        <div class="greeks-row"><div class="g-label">VEGA</div><div class="g-val">${fmt(sig.vega,4)}</div></div>
+        <div class="greeks-row"><div class="g-label">BS PRICE</div><div class="g-val">${fmt(sig.bs_price)}</div></div>
+        <div class="greeks-row"><div class="g-label">TARGET 1 (ADJ)</div><div class="g-val" style="color:var(--green)">${fmt(sig.target1)}</div></div>
+        <div class="greeks-row"><div class="g-label">TARGET 2 (ADJ)</div><div class="g-val" style="color:var(--green)">${fmt(sig.target2)}</div></div>
+        <div style="margin-top:10px;color:var(--amber);font-size:10px;letter-spacing:1px">MODEL VOTES</div>
+        <div class="model-votes">${votesHtml}</div>
+      </div>`;
+  });
+}
+
+// ── RENDER: Geo Alerts ────────────────────────────────────────────────────────
+function renderAlerts() {
+  const tbody = document.getElementById("alert-tbody");
+  tbody.innerHTML = "";
+  geoAlerts.forEach(a => {
+    const t = new Date(a.ts * 1000).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour12:false});
+    tbody.innerHTML += `
+      <tr>
+        <td style="color:var(--muted)">${t}</td>
+        <td style="color:${a.score < -0.6 ? "var(--red)" : "var(--amber)"}; font-weight:bold">${fmt(a.score,3)}</td>
+        <td>${a.headline}</td>
+      </tr>`;
+  });
+}
+
+// ── Live Ticker ───────────────────────────────────────────────────────────────
+function updateTickerItem(sig) {
+  tickerItems[sig.symbol] = sig.ltp;
+  const inner = document.getElementById("ticker-inner");
+  inner.innerHTML = "";
+  const items = Object.entries(tickerItems);
+  // duplicate for seamless loop
+  [...items, ...items].forEach(([sym, ltp]) => {
+    inner.innerHTML += `<span class="tick-item"><span class="t-sym">${sym}</span><span class="t-ltp">${fmt(ltp)}</span></span>`;
+  });
+}
+
+// ── Initial data load ─────────────────────────────────────────────────────────
+fetch("/api/signals").then(r=>r.json()).then(data => {
+  data.forEach(sig => { signals[sig.symbol] = sig; });
+  renderSignalTable(Object.values(signals));
+  renderFnoTable(Object.values(signals));
+  renderGreeks(Object.values(signals).slice(0,6));
+});
+fetch("/api/sectors").then(r=>r.json()).then(data => {
+  const ev = new CustomEvent("sector_pulse_init", {detail: data});
+  socket.emit("sector_pulse", data);
+});
+fetch("/api/geo_alerts").then(r=>r.json()).then(data => {
+  data.forEach(a => geoAlerts.push(a));
+  renderAlerts();
+});
+</script>
+</body>
+</html>
