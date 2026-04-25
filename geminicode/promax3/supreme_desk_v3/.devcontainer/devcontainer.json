@@ -1,0 +1,8 @@
+{
+  "name": "Supreme Desk v3.0",
+  "image": "mcr.microsoft.com/devcontainers/python:3.11",
+  "postCreateCommand": "pip install -r requirements.txt 2>&1 | tail -30",
+  "forwardPorts": [5000],
+  "portsAttributes": {"5000": {"label": "Supreme Desk", "onAutoForward": "openPreview"}},
+  "customizations": {"vscode": {"extensions": ["ms-python.python"]}}
+}

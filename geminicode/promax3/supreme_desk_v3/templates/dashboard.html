@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>SUPREME DESK v3.0</title>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg0:#040608;--bg1:#080c10;--bg2:#0b1016;--bg3:#0f161e;
+  --line:#14202c;--line2:#1a2a38;
+  --amber:#ffb000;--amber2:#e09000;--amber3:#8a5800;
+  --phos:#39ff14;--phos2:#26cc0e;--phos3:#0e5206;
+  --bear:#ff3838;--bear2:#cc2222;
+  --ice:#4af0ff;--ice2:#29b8cc;
+  --warn:#ff8c00;--red:#ff0000;
+  --text:#d0c090;--text2:#8a7850;--text3:#3a3020;
+  --fm:'Courier New',monospace;--fu:'Segoe UI',system-ui,sans-serif;
+  --orb:#7f00ff;--orb2:#5a00cc;
+  --swing:#00aaff;
+}
+html,body{height:100%;background:var(--bg0);color:var(--text);font-family:var(--fm);font-size:12px;overflow:hidden}
+body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:9999;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.04) 2px,rgba(0,0,0,0.04) 4px)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+.desk{display:grid;grid-template-rows:42px 1fr 178px 26px;height:100vh}
+.row-main{display:grid;grid-template-columns:295px 1fr 270px;gap:1px;background:var(--line);overflow:hidden}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:0 14px;
+  background:var(--bg1);border-bottom:2px solid var(--amber3)}
+.brand{font-family:var(--fu);font-weight:900;font-size:15px;letter-spacing:4px;
+  color:var(--amber);text-shadow:0 0 20px rgba(255,176,0,.4)}
+.brand sub{font-weight:300;font-size:9px;color:var(--text2);letter-spacing:1px}
+.chips{display:flex;gap:7px;align-items:center}
+.chip{font-size:9px;padding:2px 7px;border:1px solid var(--line2);color:var(--text2)}
+.chip.ok{border-color:var(--phos2);color:var(--phos)}
+.chip.warn{border-color:var(--warn);color:var(--warn)}
+.chip.red{border-color:var(--red);color:var(--red);animation:blink .7s infinite}
+#clock{color:var(--amber);letter-spacing:1px;font-size:13px;font-weight:bold}
+/* Geo Modal */
+#geo-modal{display:none;position:fixed;inset:0;z-index:10000;
+  background:rgba(0,0,0,.88);align-items:center;justify-content:center}
+#geo-modal.show{display:flex}
+.geo-box{background:#080000;border:2px solid var(--red);padding:28px 44px;
+  text-align:center;max-width:580px;animation:blink 1s infinite}
+.geo-title{font-size:20px;font-weight:900;color:var(--red);letter-spacing:4px;margin-bottom:10px}
+.geo-score{font-size:13px;color:var(--warn);margin-bottom:14px}
+.geo-text{font-size:12px;color:var(--text);line-height:1.6;margin-bottom:18px}
+.geo-close{padding:7px 22px;background:transparent;border:1px solid var(--red);
+  color:var(--red);cursor:pointer;font-family:var(--fm);font-size:11px}
+/* ORB Alert Modal */
+#orb-modal{display:none;position:fixed;inset:0;z-index:9998;
+  background:rgba(0,0,0,.75);align-items:center;justify-content:center}
+#orb-modal.show{display:flex}
+.orb-box{border:2px solid var(--orb);padding:22px 38px;text-align:center;
+  max-width:480px;background:#04000a;animation:blink 0.5s 4}
+.orb-title{font-size:18px;font-weight:900;color:var(--orb);letter-spacing:3px;margin-bottom:8px}
+.orb-sym{font-size:22px;font-weight:700;color:var(--amber);margin-bottom:4px}
+.orb-dir{font-size:26px;font-weight:900;margin-bottom:6px}
+.orb-dir.up{color:var(--phos)}.orb-dir.dn{color:var(--bear)}
+.orb-levels{font-size:10px;color:var(--text2);margin-bottom:12px}
+/* FnO Rally Modal */
+#rally-modal{display:none;position:fixed;inset:0;z-index:9999;
+  background:rgba(0,0,0,.78);align-items:center;justify-content:center}
+#rally-modal.show{display:flex}
+.rally-box{border:2px solid var(--phos);padding:22px 38px;text-align:center;max-width:480px}
+.rally-box.up{background:#000e00;border-color:var(--phos);animation:blink 0.8s 3}
+.rally-box.dn{background:#0e0000;border-color:var(--bear);animation:blink 0.8s 3}
+.rally-title{font-size:18px;font-weight:900;letter-spacing:3px;margin-bottom:8px}
+.rally-title.up{color:var(--phos)}.rally-title.dn{color:var(--bear)}
+.rally-sym{font-size:22px;font-weight:700;color:var(--amber);margin-bottom:4px}
+.rally-pct{font-size:28px;font-weight:900;margin-bottom:6px}
+.rally-pct.up{color:var(--phos)}.rally-pct.dn{color:var(--bear)}
+.rally-meta{font-size:10px;color:var(--text3);margin-bottom:14px}
+/* Panels */
+.panel{background:var(--bg1);display:flex;flex-direction:column;overflow:hidden}
+.ph{padding:5px 10px;border-bottom:1px solid var(--line2);font-family:var(--fu);
+  font-weight:700;font-size:10px;letter-spacing:2px;text-transform:uppercase;
+  display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.ph-label{color:var(--amber2)}.ph-tag{color:var(--text3);font-family:var(--fm);font-size:9px}
+.pb{overflow-y:auto;flex:1;padding:6px}
+.pb::-webkit-scrollbar{width:2px}.pb::-webkit-scrollbar-thumb{background:var(--line2)}
+/* Intraday cards */
+.ic{padding:7px;margin-bottom:4px;border:1px solid var(--line2);
+  border-left:3px solid var(--line2);background:var(--bg2)}
+.ic.bull{border-left-color:var(--phos)}.ic.bear{border-left-color:var(--bear)}
+.ic.frozen{border-left-color:var(--text3);opacity:.6}
+.ic.blocked{border-left-color:var(--warn)}.ic.rally{border-left-color:var(--amber)}
+.ic-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:3px}
+.ic-sym{font-family:var(--fu);font-weight:700;font-size:13px;color:var(--amber)}
+.rtag{background:var(--amber3);color:var(--amber);font-size:8px;padding:1px 5px;border:1px solid var(--amber);letter-spacing:1px}
+.stag{background:rgba(255,0,0,.12);color:var(--red);font-size:8px;padding:1px 5px;border:1px solid var(--red)}
+.cbar{height:3px;background:var(--line);margin:3px 0}
+.cfill{height:100%;transition:width .4s}
+.egrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2px;margin-top:4px}
+.ec{padding:3px 4px;background:var(--bg3)}
+.el{font-size:8px;color:var(--text3);text-transform:uppercase}
+.ev{font-size:10px;font-weight:700}
+.tnote{font-size:9px;color:var(--warn);margin-top:3px}
+.grow{display:flex;gap:8px;margin-top:3px;font-size:9px}
+.gi .gl{color:var(--text3)}.gi .gv{color:var(--ice)}
+.db{color:var(--phos);font-weight:700}.dr{color:var(--bear);font-weight:700}
+.dn{color:var(--text2)}.df{color:var(--text3)}.dw{color:var(--warn)}
+/* Centre tabs */
+.ctabs{display:flex;border-bottom:1px solid var(--line2);flex-shrink:0;flex-wrap:wrap}
+.ctab{padding:5px 10px;font-family:var(--fu);font-size:9px;font-weight:700;
+  letter-spacing:1.5px;cursor:pointer;color:var(--text2);border-bottom:2px solid transparent}
+.ctab.active{color:var(--amber);border-bottom-color:var(--amber)}
+.ctab.v3{color:var(--ice2)}.ctab.v3.active{color:var(--ice);border-bottom-color:var(--ice)}
+.tp{display:none;flex:1;overflow:hidden;flex-direction:column}
+.tp.active{display:flex}
+.tw{flex:1;overflow-y:auto}
+/* Tables */
+.dt{width:100%;border-collapse:collapse;table-layout:fixed}
+.dt th{font-family:var(--fu);font-size:9px;font-weight:700;letter-spacing:1.5px;
+  color:var(--text3);padding:5px 6px;border-bottom:1px solid var(--line2);
+  text-align:left;position:sticky;top:0;background:var(--bg1);white-space:nowrap}
+.dt td{padding:5px 6px;border-bottom:1px solid var(--line);font-size:11px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dt tr:hover td{background:rgba(255,176,0,.03)}
+.sym{font-family:var(--fu);font-weight:700;font-size:13px;color:var(--amber)}
+.pbw{height:4px;background:var(--bg3);margin-top:2px}
+.pbf{height:100%;transition:width .5s}
+/* Right panel */
+.rp{display:flex;flex-direction:column;overflow:hidden}
+.rb{display:flex;flex-direction:column;overflow:hidden}
+/* Macro */
+.mvd{padding:4px 8px;font-family:var(--fu);font-weight:700;font-size:11px;letter-spacing:2px}
+.mvc{color:var(--phos)}.mvb{color:var(--bear);animation:blink 1.2s infinite}
+.gr{display:grid;grid-template-columns:22px 1fr auto 22px;gap:4px;
+  align-items:center;padding:4px 8px;border-bottom:1px solid var(--line)}
+.gi2{font-size:10px}.gi2.ok{color:var(--phos)}.gi2.fail{color:var(--bear)}
+.gn{font-size:9px;color:var(--text2);font-family:var(--fu)}
+.gv2{font-size:10px;font-weight:700}
+.gd{font-size:9px}.gdu{color:var(--phos)}.gdd{color:var(--bear)}.gde{color:var(--text3)}
+/* Risk box */
+.rbox{padding:6px 10px;font-family:var(--fu);font-weight:700;font-size:11px;letter-spacing:2px;
+  border-bottom:1px solid var(--line)}
+.rn{color:var(--phos)}.rw{color:var(--warn)}.rb2{color:var(--warn);animation:blink 1s infinite}
+.rf2{color:var(--red);animation:blink .5s infinite}
+.bev{padding:3px 8px;border-bottom:1px solid var(--line)}
+.bsym{font-size:10px;font-weight:700;color:var(--bear)}
+.bmeta{font-size:8px;color:var(--text3)}
+/* News */
+.ni{padding:5px 6px;border-bottom:1px solid var(--line)}
+.ni.mv{border-left:2px solid var(--warn)}
+.nc{font-size:7px;padding:1px 4px;margin-right:4px}
+.nc.geo{background:rgba(255,0,0,.15);color:var(--bear);border:1px solid var(--bear2)}
+.nc.reg{background:rgba(255,140,0,.1);color:var(--warn)}
+.nc.corp{background:rgba(57,255,20,.08);color:var(--phos3)}
+.nt{font-size:10px;color:var(--text);line-height:1.4;margin:2px 0}
+.nft{display:flex;align-items:center;gap:6px}
+.nd2{font-size:9px;font-weight:700}
+.ndb{color:var(--phos)}.ndr{color:var(--bear)}.ndn{color:var(--text3)}
+.nts{font-size:8px;color:var(--text3)}
+.mtag{background:rgba(255,140,0,.15);color:var(--warn);font-size:7px;padding:1px 4px;border:1px solid var(--warn)}
+.ralt{background:rgba(57,255,20,.12);color:var(--phos);font-size:7px;padding:1px 4px;border:1px solid var(--phos2)}
+/* Status bar */
+.sbar{display:flex;align-items:center;gap:16px;padding:4px 14px;
+  background:var(--bg1);border-top:1px solid var(--line2);font-size:9px;color:var(--text3)}
+.sb-l{color:var(--text2)}.sb-v{font-weight:700}
+.sb-bull{color:var(--phos)}.sb-bear{color:var(--bear)}
+#sb-tk{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:9px;color:var(--text3)}
+/* Swing cards */
+.swc{padding:6px 8px;margin-bottom:4px;border:1px solid var(--swing);
+  border-left:3px solid var(--swing);background:var(--bg2)}
+.sw-top{display:flex;justify-content:space-between;margin-bottom:3px}
+.sw-sym{font-family:var(--fu);font-weight:700;font-size:12px;color:var(--swing)}
+.sw-score{font-size:9px;color:var(--amber)}
+.sw-tags{display:flex;gap:3px;flex-wrap:wrap;margin:2px 0}
+.sw-tag{font-size:7px;padding:1px 4px;background:rgba(0,170,255,.1);
+  color:var(--swing);border:1px solid var(--ice2)}
+.sw-levels{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2px;font-size:9px;margin-top:3px}
+.sw-lv{padding:2px 4px;background:var(--bg3)}
+.sw-ll{font-size:7px;color:var(--text3)}.sw-lv2{font-weight:700;color:var(--ice)}
+/* ORB cards */
+.orbc{padding:6px 8px;margin-bottom:4px;border:1px solid var(--orb2);
+  border-left:3px solid var(--orb);background:var(--bg2)}
+.orb-sym{font-family:var(--fu);font-weight:700;font-size:12px;color:var(--orb)}
+.orb-dir2{font-size:10px;font-weight:700;padding:1px 6px;display:inline-block}
+.orb-dir2.up{background:rgba(57,255,20,.12);color:var(--phos);border:1px solid var(--phos3)}
+.orb-dir2.dn{background:rgba(255,56,56,.12);color:var(--bear);border:1px solid var(--bear2)}
+.orb-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2px;font-size:9px;margin-top:3px}
+/* Option chain */
+.oc-hdr{display:flex;gap:12px;padding:4px 8px;border-bottom:1px solid var(--line2);font-size:10px;flex-wrap:wrap}
+.oc-kv{display:flex;gap:3px;align-items:center}
+.oc-k{color:var(--text3);font-size:8px}.oc-v{font-weight:700}
+.pcr-bull{color:var(--phos)}.pcr-bear{color:var(--bear)}.pcr-neu{color:var(--text2)}
+.oc-tbl{width:100%;border-collapse:collapse;table-layout:fixed}
+.oc-tbl th{font-size:8px;color:var(--text3);padding:3px 4px;border-bottom:1px solid var(--line2);
+  text-align:center;position:sticky;top:0;background:var(--bg1)}
+.oc-tbl td{padding:3px 4px;border-bottom:1px solid var(--line);font-size:9px;text-align:center}
+.oc-ce{color:var(--phos2)}.oc-pe{color:var(--bear2)}
+.oc-chg-pos{color:var(--phos);font-weight:700}.oc-chg-neg{color:var(--bear);font-weight:700}
+</style>
+</head>
+<body>
+<!-- GEO RED ALERT Modal -->
+<div id="geo-modal">
+  <div class="geo-box">
+    <div class="geo-title">⚠ GEOPOLITICAL RED ALERT ⚠</div>
+    <div id="geo-score" class="geo-score"></div>
+    <div id="geo-text" class="geo-text"></div>
+    <button class="geo-close" onclick="document.getElementById('geo-modal').classList.remove('show')">DISMISS</button>
+  </div>
+</div>
+<!-- ORB Alert Modal -->
+<div id="orb-modal">
+  <div class="orb-box">
+    <div class="orb-title">◈ ORB BREAKOUT DETECTED ◈</div>
+    <div id="orb-sym" class="orb-sym"></div>
+    <div id="orb-dir" class="orb-dir"></div>
+    <div id="orb-levels" class="orb-levels"></div>
+    <button class="geo-close" style="border-color:var(--orb);color:var(--orb)"
+      onclick="document.getElementById('orb-modal').classList.remove('show')">DISMISS</button>
+  </div>
+</div>
+<!-- FnO Rally Modal -->
+<div id="rally-modal">
+  <div id="rally-box" class="rally-box">
+    <div id="rally-title" class="rally-title"></div>
+    <div id="rally-sym" class="rally-sym"></div>
+    <div id="rally-pct" class="rally-pct"></div>
+    <div id="rally-meta" class="rally-meta"></div>
+    <button class="geo-close" onclick="document.getElementById('rally-modal').classList.remove('show')">DISMISS</button>
+  </div>
+</div>
+
+<div class="desk">
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="brand">SUPREME DESK <sub>v3.0</sub></div>
+  <div class="chips">
+    <span id="c-sys" class="chip">BOOT</span>
+    <span id="c-ml" class="chip">ML INIT</span>
+    <span id="c-hist" class="chip">HIST --</span>
+    <span id="c-risk" class="chip">RISK NORM</span>
+    <span id="c-macro" class="chip">MACRO --</span>
+  </div>
+  <div id="clock">--:--:--</div>
+</div>
+
+<!-- MAIN ROW -->
+<div class="row-main">
+
+<!-- LEFT: Intraday signals -->
+<div class="panel">
+  <div class="ph"><span class="ph-label">INTRADAY SIGNALS</span><span class="ph-tag" id="sig-ct">0 SIG</span></div>
+  <div class="pb" id="siglist"></div>
+</div>
+
+<!-- CENTRE: tabbed panels -->
+<div class="panel" style="flex-direction:column">
+  <div class="ctabs">
+    <div class="ctab active" onclick="tab('swing-tab',this)">SWING</div>
+    <div class="ctab" onclick="tab('ml-tab',this)">ML VOTES</div>
+    <div class="ctab" onclick="tab('sector-tab',this)">SECTOR</div>
+    <div class="ctab v3" onclick="tab('orb-tab',this)">ORB</div>
+    <div class="ctab v3" onclick="tab('optchain-tab',this)">OPTION CHAIN</div>
+    <div class="ctab v3" onclick="tab('swingscan-tab',this)">SWING SCAN</div>
+    <div class="ctab" onclick="tab('geo-tab',this)">GEO ALERTS</div>
+  </div>
+  <!-- Swing tab -->
+  <div id="swing-tab" class="tp active">
+    <div class="tw">
+      <table class="dt" id="swing-tbl">
+        <thead><tr>
+          <th style="width:80px">SYMBOL</th><th>DIR</th><th>ENTRY</th>
+          <th>TGT LOW</th><th>TGT HIGH</th><th>TRAIL SL</th>
+          <th>EMA20</th><th>MAX LOSS%</th><th>POTENTIAL%</th><th>R:R</th>
+        </tr></thead>
+        <tbody id="swing-body"></tbody>
+      </table>
+    </div>
+  </div>
+  <!-- ML Votes tab -->
+  <div id="ml-tab" class="tp">
+    <div class="tw">
+      <table class="dt" id="ml-tbl">
+        <thead><tr>
+          <th style="width:80px">SYMBOL</th><th>CONF</th>
+          <th>XGB</th><th>RF</th><th>LGB</th><th>LSTM</th>
+          <th>TFT</th><th>CNN</th><th>DQN</th><th>PROPHET</th>
+        </tr></thead>
+        <tbody id="ml-body"></tbody>
+      </table>
+    </div>
+  </div>
+  <!-- Sector tab -->
+  <div id="sector-tab" class="tp">
+    <div class="tw">
+      <table class="dt" id="sec-tbl">
+        <thead><tr><th>SECTOR</th><th>CHG%</th><th>DIR</th><th>MEMBERS</th></tr></thead>
+        <tbody id="sec-body"></tbody>
+      </table>
+    </div>
+  </div>
+  <!-- ORB tab (v3) -->
+  <div id="orb-tab" class="tp">
+    <div class="ph" style="border-bottom:none"><span class="ph-label" style="color:var(--orb)">OPENING RANGE BREAKOUT · 09:15–09:30</span></div>
+    <div class="tw pb" id="orb-list"></div>
+  </div>
+  <!-- Option Chain tab (v3) -->
+  <div id="optchain-tab" class="tp" style="flex-direction:column">
+    <div style="padding:4px 8px;display:flex;gap:8px;border-bottom:1px solid var(--line2)">
+      <select id="oc-sym-sel" style="background:var(--bg2);border:1px solid var(--line2);
+        color:var(--amber);padding:2px 4px;font-family:var(--fm);font-size:10px"
+        onchange="loadOptionChain()">
+        <option value="">-- SELECT SYMBOL --</option>
+      </select>
+      <div id="oc-hdr-data" class="oc-hdr" style="flex:1;padding:0"></div>
+    </div>
+    <div class="tw">
+      <table class="oc-tbl" id="oc-tbl">
+        <thead><tr>
+          <th>CE OI</th><th>CE OI CHG</th><th>CE LTP</th><th>CE IV%</th>
+          <th>STRIKE</th>
+          <th>PE IV%</th><th>PE LTP</th><th>PE OI CHG</th><th>PE OI</th>
+        </tr></thead>
+        <tbody id="oc-body"></tbody>
+      </table>
+    </div>
+  </div>
+  <!-- Swing Scan tab (v3) -->
+  <div id="swingscan-tab" class="tp">
+    <div class="ph" style="border-bottom:none">
+      <span class="ph-label" style="color:var(--swing)">NIGHTLY SWING SCANNER</span>
+      <button onclick="triggerScan()" style="background:transparent;border:1px solid var(--swing);
+        color:var(--swing);padding:2px 8px;cursor:pointer;font-family:var(--fm);font-size:9px">
+        SCAN NOW
+      </button>
+    </div>
+    <div class="tw pb" id="swing-scan-list"></div>
+  </div>
+  <!-- Geo alerts tab -->
+  <div id="geo-tab" class="tp">
+    <div class="tw pb" id="geo-list"></div>
+  </div>
+</div>
+
+<!-- RIGHT: Risk / Macro / News -->
+<div class="rp">
+  <div class="rb" style="flex:0 0 auto;border-bottom:1px solid var(--line2)">
+    <div class="ph"><span class="ph-label">MACRO GATE</span></div>
+    <div id="mvd" class="mvd">MACRO: --</div>
+    <div id="gates"></div>
+    <div style="padding:3px 8px;font-size:9px;color:var(--text3)">
+      BRENT-NIFTY CORR: <span id="corr" style="color:var(--ice)">--</span>
+      <span id="crisk" style="color:var(--warn);margin-left:4px"></span>
+    </div>
+  </div>
+  <div class="rb" style="flex:0 0 auto;border-bottom:1px solid var(--line2)">
+    <div class="ph"><span class="ph-label">RISK ENGINE</span>
+      <button onclick="clearRisk()" style="background:transparent;border:1px solid var(--line2);
+        color:var(--text3);padding:1px 5px;cursor:pointer;font-family:var(--fm);font-size:8px">CLR</button>
+    </div>
+    <div id="rbox" class="rbox">SYSTEM: NORMAL</div>
+    <div id="bsev"></div>
+  </div>
+  <div class="rb" style="flex:0 0 auto;border-bottom:1px solid var(--line2)">
+    <div class="ph"><span class="ph-label">SENTIMENT</span></div>
+    <div style="display:flex;gap:12px;padding:4px 8px;font-size:10px">
+      <span>GEO RISK: <span id="sb-g" style="color:var(--bear);font-weight:700">--</span></span>
+      <span>MACRO: <span id="sb-m" style="color:var(--amber);font-weight:700">--</span></span>
+    </div>
+  </div>
+  <div class="rb" style="flex:1;overflow:hidden">
+    <div class="ph"><span class="ph-label">NEWS FEED</span></div>
+    <div class="pb" id="narea"></div>
+  </div>
+</div>
+
+</div><!-- row-main -->
+
+<!-- BOTTOM PANEL (macro/risk detail) -->
+<div style="display:grid;grid-template-columns:295px 1fr 270px;gap:1px;background:var(--line);height:178px;overflow:hidden">
+  <!-- Greeks detail -->
+  <div class="panel" style="overflow:hidden">
+    <div class="ph"><span class="ph-label">GREEKS DETAIL</span></div>
+    <div class="pb" id="greeks-area" style="font-size:10px;color:var(--text2)">
+      Click a signal card to see Greeks.
+    </div>
+  </div>
+  <!-- ORB Levels summary -->
+  <div class="panel" style="overflow:hidden">
+    <div class="ph"><span class="ph-label" style="color:var(--orb)">ORB LEVELS LIVE</span><span class="ph-tag" id="orb-ct">0 BUILT</span></div>
+    <div class="pb" id="orb-quick"></div>
+  </div>
+  <!-- ML Retrain status -->
+  <div class="panel" style="overflow:hidden">
+    <div class="ph"><span class="ph-label">ML RETRAIN STATUS</span>
+      <button onclick="triggerRetrain()" style="background:transparent;border:1px solid var(--ice2);
+        color:var(--ice2);padding:1px 5px;cursor:pointer;font-family:var(--fm);font-size:8px">RETRAIN</button>
+    </div>
+    <div class="pb" id="retrain-area" style="font-size:10px;color:var(--text2)">
+      Waiting for ML retrainer...
+    </div>
+  </div>
+</div>
+
+<!-- STATUS BAR -->
+<div class="sbar">
+  <span><span class="sb-l">BULL:</span> <span id="sb-b" class="sb-v sb-bull">0</span></span>
+  <span><span class="sb-l">BEAR:</span> <span id="sb-r" class="sb-v sb-bear">0</span></span>
+  <span><span class="sb-l">RALLY:</span> <span id="sb-ra" class="sb-v" style="color:var(--amber)">0</span></span>
+  <span><span class="sb-l">ORB:</span> <span id="sb-orb" class="sb-v" style="color:var(--orb)">0</span></span>
+  <span id="sb-tk" class="sb-v"></span>
+</div>
+</div><!-- desk -->
+
+<script>
+const socket=io({transports:["websocket"]});
+let _sigs=[], _orbAlerts=[], _swingQueue=[], _optChains={};
+
+const fmt=(v,d=2)=>v==null?"--":Number(v).toFixed(d);
+const kfmt=v=>v>=1e6?(v/1e6).toFixed(1)+"M":v>=1e3?(v/1e3).toFixed(0)+"K":String(v);
+
+// Clock
+setInterval(()=>{
+  document.getElementById("clock").textContent=new Date().toLocaleTimeString("en-IN");
+},1000);
+
+// Tabs
+function tab(id,el){
+  document.querySelectorAll(".tp").forEach(p=>p.classList.remove("active"));
+  document.querySelectorAll(".ctab").forEach(t=>t.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  el.classList.add("active");
+  if(id==="optchain-tab") populateOcSymSel();
+  if(id==="orb-tab") renderOrbTab();
+  if(id==="swingscan-tab") renderSwingScan();
+  if(id==="geo-tab") renderGeo();
+}
+
+// ── SocketIO ──────────────────────────────────────────────────────────────────
+socket.on("full_payload", d=>{
+  _sigs=d.signals||[];
+  _orbAlerts=d.orb_alerts||[];
+  _swingQueue=d.swing_alerts||[];
+  updateTopbar(d); updateSigList(d); updateMacro(d.macro||{},d.risk||{});
+  updateNews(d.news||[]); updateStatusBar(d);
+  if(d.sector_pulse) updateSector(d.sector_pulse);
+  renderOrbQuick(); renderSwingScan();
+});
+socket.on("signal_delta", s=>{
+  const idx=_sigs.findIndex(x=>x.security_id===s.security_id);
+  if(idx>=0) _sigs[idx]=s; else _sigs.unshift(s);
+  updateSigList({signals:_sigs});
+  updateStatusBar({signals:_sigs});
+});
+socket.on("sector_pulse", rows=>updateSector(rows));
+socket.on("geo_alert", a=>{
+  document.getElementById("geo-score").textContent=`Sentiment: ${fmt(a.score,3)}`;
+  document.getElementById("geo-text").textContent=a.headline;
+  document.getElementById("geo-modal").classList.add("show");
+});
+socket.on("fno_rally", a=>{
+  const up=a.pct_chg>0;
+  const rb=document.getElementById("rally-box");
+  rb.className="rally-box "+(up?"up":"dn");
+  document.getElementById("rally-title").textContent=up?"▲ FnO SURGE":"▼ FnO SELLOFF";
+  document.getElementById("rally-title").className="rally-title "+(up?"up":"dn");
+  document.getElementById("rally-sym").textContent=a.symbol;
+  document.getElementById("rally-pct").textContent=(up?"+":"")+fmt(a.pct_chg,2)+"%";
+  document.getElementById("rally-pct").className="rally-pct "+(up?"up":"dn");
+  document.getElementById("rally-meta").textContent=`LTP: ${fmt(a.ltp,2)}`;
+  document.getElementById("rally-modal").classList.add("show");
+});
+socket.on("orb_alert", a=>{
+  _orbAlerts.unshift(a);
+  // Modal
+  const up=a.direction==="UP";
+  document.getElementById("orb-sym").textContent=a.symbol;
+  document.getElementById("orb-dir").textContent=up?"▲ BREAKOUT UP":"▼ BREAKOUT DOWN";
+  document.getElementById("orb-dir").className="orb-dir "+(up?"up":"dn");
+  document.getElementById("orb-levels").innerHTML=
+    `H: ${fmt(a.orb_high)} | L: ${fmt(a.orb_low)} | Price: ${fmt(a.price)} | TGT: ${fmt(a.target)} | SL: ${fmt(a.sl)}`;
+  document.getElementById("orb-modal").classList.add("show");
+  renderOrbTab();
+  renderOrbQuick();
+  document.getElementById("sb-orb").textContent=_orbAlerts.length;
+});
+socket.on("swing_alerts", alerts=>{
+  _swingQueue=alerts;
+  renderSwingScan();
+});
+socket.on("option_chain_update", d=>{
+  _optChains[d.symbol]=d;
+});
+socket.on("ml_retrain_status", s=>{
+  updateRetrainStatus(s);
+});
+
+// ── Signal Cards ──────────────────────────────────────────────────────────────
+function updateSigList(d){
+  const sigs=d.signals||[]; document.getElementById("sig-ct").textContent=sigs.length+" SIG";
+  const html=sigs.slice(0,40).map(s=>{
+    const bull=s.direction==="BULLISH",bear=s.direction==="BEARISH";
+    const cls=s.rally_tag?"rally":bull?"bull":bear?"bear":s.direction==="FROZEN"?"frozen":"blocked";
+    const dC=bull?"db":bear?"dr":s.direction==="FROZEN"?"df":"dw";
+    const conf=Math.round((s.conf_intra||0)*100);
+    const fillC=bull?"var(--phos)":bear?"var(--bear)":"var(--warn)";
+    return `<div class="ic ${cls}" onclick="showGreeks('${s.symbol}')">
+      <div class="ic-top">
+        <span class="ic-sym">${s.symbol}</span>
+        <div style="display:flex;gap:4px;align-items:center">
+          ${s.rally_tag?`<span class="rtag">${s.rally_tag}</span>`:""}
+          ${s.black_swan?`<span class="stag">[!] BLACK SWAN</span>`:""}
+          <span class="${dC}" style="font-size:11px">${s.direction}</span>
+        </div>
+      </div>
+      <div style="font-size:10px;color:var(--text2)">LTP: <b style="color:var(--amber)">${fmt(s.ltp)}</b>
+        · P(BUY): <b style="color:var(--ice)">${fmt(s.p_intra,4)}</b>
+        · δ: <b style="color:var(--ice)">${fmt(s.delta,4)}</b></div>
+      <div class="cbar"><div class="cfill" style="width:${conf}%;background:${fillC}"></div></div>
+      ${s.signal_ready?`<div class="egrid">
+        <div class="ec"><div class="el">T1</div><div class="ev" style="color:var(--phos)">${fmt(s.t1)}</div></div>
+        <div class="ec"><div class="el">T2</div><div class="ev" style="color:var(--phos)">${fmt(s.t2)}</div></div>
+        <div class="ec"><div class="el">SL</div><div class="ev" style="color:var(--bear)">${fmt(s.sl)}</div></div>
+      </div>
+      <div class="tnote">${s.theta_note||""}</div>`:""}
+    </div>`;
+  }).join("");
+  document.getElementById("siglist").innerHTML=html||"<div style='padding:10px;color:var(--text3)'>Waiting for signals...</div>";
+  updateSwingTable(sigs); updateMLTable(sigs);
+}
+
+function showGreeks(sym){
+  const s=_sigs.find(x=>x.symbol===sym)||{};
+  document.getElementById("greeks-area").innerHTML=`
+    <div style="font-family:var(--fu);font-size:12px;color:var(--amber);margin-bottom:6px">${sym}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+      <div>Δ Delta: <b style="color:var(--ice)">${fmt(s.delta,4)}</b></div>
+      <div>Γ Gamma: <b style="color:var(--ice)">${fmt(s.gamma,6)}</b></div>
+      <div>Θ Theta/day: <b style="color:var(--bear)">${fmt(s.theta_day,4)}</b></div>
+      <div>ν Vega: <b style="color:var(--phos)">${fmt(s.vega,4)}</b></div>
+      <div>BS Price: <b style="color:var(--amber)">${fmt(s.bs_price,2)}</b></div>
+      <div>Contract: <b style="color:var(--text)">${s.contract||"--"}</b></div>
+      <div>Theta Factor: <b>${fmt(s.theta_factor,2)}</b></div>
+      <div>Mins Left: <b>${s.mins_to_close||"--"}</b></div>
+    </div>
+  `;
+}
+
+// ── Swing Table ───────────────────────────────────────────────────────────────
+function updateSwingTable(sigs){
+  const rows=sigs.slice(0,40).map(s=>{
+    const sw=s.swing||{};
+    const sc=sw.is_scenario?'style="opacity:.5"':"";
+    const d=s.direction==="BULLISH"?"BULL":s.direction==="BEARISH"?"BEAR":"HOLD";
+    const dc=d==="BULL"?"color:var(--phos)":d==="BEAR"?"color:var(--bear)":"color:var(--text2)";
+    return `<tr ${sc}><td class="sym">${s.symbol}</td>
+      <td style="${dc}">${d}${sw.is_scenario?" [S]":""}</td>
+      <td>${fmt(sw.entry)}</td><td>${fmt(sw.tgt_low)}</td><td>${fmt(sw.tgt_high)}</td>
+      <td style="color:var(--warn)">${fmt(sw.trail_stop)}</td><td>${fmt(sw.ema20)}</td>
+      <td style="color:var(--bear)">${fmt(sw.max_loss_pct)}%</td>
+      <td style="color:var(--phos)">${fmt(sw.potential_pct)}%</td>
+      <td>${fmt(sw.rr_ratio)}</td></tr>`;
+  }).join("");
+  document.getElementById("swing-body").innerHTML=rows;
+}
+
+// ── ML Table ──────────────────────────────────────────────────────────────────
+function updateMLTable(sigs){
+  const rows=sigs.slice(0,40).map(s=>{
+    const mv=s.model_votes||{};
+    const c=s.conf_intra||0; const cC=c>0.5?"color:var(--phos)":c<-0.5?"color:var(--bear)":"";
+    const vote=k=>`<td style="font-size:10px;${mv[k]>0.6?"color:var(--phos)":mv[k]<0.4?"color:var(--bear)":""}">${mv[k]!=null?fmt(mv[k],3):"--"}</td>`;
+    return `<tr><td class="sym">${s.symbol}</td>
+      <td style="${cC}">${fmt(s.p_intra,4)}</td>
+      ${["xgb","rf","lgb","lstm","tft","cnn","dqn","prophet"].map(vote).join("")}</tr>`;
+  }).join("");
+  document.getElementById("ml-body").innerHTML=rows;
+}
+
+// ── Sector ────────────────────────────────────────────────────────────────────
+function updateSector(rows){
+  document.getElementById("sec-body").innerHTML=(rows||[]).map(r=>{
+    const c=r.direction==="UP"?"color:var(--phos)":"color:var(--bear)";
+    return `<tr><td style="color:var(--amber)">${r.sector}</td>
+      <td style="${c}">${r.change_pct>=0?"+":""}${fmt(r.change_pct)}%</td>
+      <td style="${c}">${r.direction==="UP"?"[^]":"[v]"}</td>
+      <td style="color:var(--text3)">${r.members}</td></tr>`;
+  }).join("");
+}
+
+// ── Macro / Risk ──────────────────────────────────────────────────────────────
+function updateMacro(m,rk){
+  const ok=m.macro_ok;
+  const vd=document.getElementById("mvd");
+  vd.textContent="MACRO: "+(m.macro_verdict||"--");
+  vd.className="mvd "+(ok?"mvc":"mvb");
+  const gates=[
+    {name:"BRENT CRUDE",val:`${fmt(m.brent)} $/bbl`,ok:m.brent_ok,dir:m.brent_dir},
+    {name:"USD/INR",val:fmt(m.usdinr,4),ok:m.usdinr_ok,dir:m.usdinr_dir},
+    {name:"NIFTY ROC-50",val:`${fmt(m.nifty_roc50)}%`,ok:m.nifty_ok,dir:m.nifty_dir},
+    {name:"GATES PASSED",val:`${m.gates_passed||0}/3`,ok:(m.gates_passed||0)>=2,dir:""},
+  ];
+  document.getElementById("gates").innerHTML=gates.map(g=>`
+    <div class="gr">
+      <span class="gi2 ${g.ok?"ok":"fail"}">${g.ok?"[+]":"[-]"}</span>
+      <div class="gn">${g.name}</div>
+      <span class="gv2" style="color:${g.ok?"var(--phos)":"var(--bear)"}">${g.val}</span>
+      <span class="gd ${g.dir==="[^]"?"gdu":g.dir==="[v]"?"gdd":"gde"}">${g.dir}</span>
+    </div>`).join("");
+  document.getElementById("corr").textContent=fmt(m.corr_risk,3);
+  document.getElementById("crisk").textContent=m.corr_risk>0.6?"[!] STAGFLATION RISK":"";
+  const rb=document.getElementById("rbox");
+  const cm={NORMAL:"rn",WATCH:"rw",BLACK_SWAN:"rb2",FREEZE:"rf2"};
+  rb.className="rbox "+(cm[rk.state]||"rn");
+  rb.textContent="SYSTEM: "+rk.state;
+  document.getElementById("bsev").innerHTML=(rk.events||[]).map(e=>`
+        <div class="bev">
+          <div class="bsym">${e.symbol} <span style="float:right;color:var(--warn)">${fmt(e.sigma,1)}σ</span></div>
+          <div class="bmeta">${e.ts} · ${e.trigger} · ${e.severity}</div>
+        </div>`).join("");
+}
+
+function clearRisk(){
+  fetch("/api/risk/clear",{method:"POST"}).then(r=>r.json()).then(console.log);
+}
+
+function updateNews(n){
+  document.getElementById("narea").innerHTML=n.map(x=>`
+    <div class="ni ${x.mover?"mv":""}">
+      <div class="nft">
+        <span class="nc ${x.category==="Geopolitical"?"geo":x.category==="Regulatory"?"reg":"corp"}">${x.category}</span>
+        <span class="nts">${x.ts}</span>
+        <span style="flex:1"></span>
+        ${x.symbol?`<span class="ralt">${x.symbol}</span>`:""}
+        ${x.mover?`<span class="mtag">MOVER</span>`:""}
+      </div>
+      <div class="nt">${x.title}</div>
+      <div class="nd2 ${x.sentiment>0?"ndb":x.sentiment<0?"ndr":"ndn"}">${x.dir} ${fmt(x.sentiment,2)}</div>
+    </div>
+  `).join("");
+}
+
+function renderGeo(){
+  document.getElementById("geo-list").innerHTML=_geo_alerts.map(a=>`
+    <div style="padding:6px 8px;border-bottom:1px solid var(--line2);font-size:11px">
+      <span style="color:var(--text3);margin-right:6px">${a.ts}</span>
+      <span style="color:var(--bear)">${fmt(a.score,2)}</span>
+      <div style="color:var(--text);margin-top:4px">${a.headline}</div>
+    </div>
+  `).join("");
+}
+
+function updateTopbar(d){
+  const sc=id=>{const el=document.getElementById(id); if(el) el.className="chip "+(d.sys_ready?"ok":"warn");};
+  sc("c-sys"); sc("c-ml");
+  const cmacro=document.getElementById("c-macro");
+  if(cmacro) cmacro.className="chip "+(d.macro&&d.macro.macro_ok?"ok":"red");
+  const crisk=document.getElementById("c-risk");
+  if(crisk) crisk.className="chip "+(d.risk&&d.risk.state==="NORMAL"?"ok":"red");
+  const chist=document.getElementById("c-hist");
+  if(chist) chist.className="chip "+(d.hist_ready?"ok":"warn");
+}
+
+function updateStatusBar(d){
+  let bc=0,rc=0;
+  _sigs.forEach(s=>{if(s.direction==="BULLISH")bc++;else if(s.direction==="BEARISH")rc++;});
+  document.getElementById("sb-b").textContent=bc;
+  document.getElementById("sb-r").textContent=rc;
+  document.getElementById("sb-ra").textContent=Object.keys(d.rally_stocks||{}).length;
+  document.getElementById("sb-orb").textContent=_orbAlerts.length;
+  document.getElementById("sb-g").textContent=fmt(d.geo_risk,2);
+  document.getElementById("sb-m").textContent=(d.macro||{}).macro_verdict||"--";
+  document.getElementById("sb-tk").textContent=_sigs.slice(0,5).map(s=>`${s.symbol} ${fmt(s.ltp)}`).join("  |  ");
+}
+
+function renderOrbTab(){
+  document.getElementById("orb-list").innerHTML=_orbAlerts.map(a=>{
+    const up=a.direction==="UP";
+    return `<div class="orbc">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+        <span class="orb-sym">${a.symbol}</span>
+        <span style="font-size:9px;color:var(--text3)">${a.ts}</span>
+      </div>
+      <div class="orb-dir2 ${up?"up":"dn"}">${up?"▲ UP":"▼ DOWN"} ${fmt(a.breakout_pct)}%</div>
+      <div class="orb-grid">
+        <div><span class="sw-ll">ENTRY</span> <span class="sw-lv2" style="color:var(--ice)">${fmt(a.price)}</span></div>
+        <div><span class="sw-ll">TARGET</span> <span class="sw-lv2" style="color:var(--phos)">${fmt(a.target)}</span></div>
+        <div><span class="sw-ll">SL</span> <span class="sw-lv2" style="color:var(--bear)">${fmt(a.sl)}</span></div>
+        <div><span class="sw-ll">ORB HIGH</span> <span class="sw-lv2">${fmt(a.orb_high)}</span></div>
+        <div><span class="sw-ll">ORB LOW</span> <span class="sw-lv2">${fmt(a.orb_low)}</span></div>
+        <div><span class="sw-ll">VOL MULT</span> <span class="sw-lv2" style="color:var(--amber)">${fmt(a.vol_mult,1)}x</span></div>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function renderOrbQuick(){
+  fetch("/api/orb").then(r=>r.json()).then(d=>{
+    const orbs=d.orb_levels||{};
+    const ks=Object.keys(orbs);
+    document.getElementById("orb-ct").textContent=`${ks.length} BUILT`;
+    document.getElementById("orb-quick").innerHTML=ks.slice(0,10).map(k=>`
+      <div style="padding:4px 6px;border-bottom:1px solid var(--line2);display:flex;justify-content:space-between;font-size:9px">
+        <span style="color:var(--orb);font-weight:700">${k}</span>
+        <span style="color:var(--text2)">H: ${fmt(orbs[k].orb_high)}</span>
+        <span style="color:var(--text2)">L: ${fmt(orbs[k].orb_low)}</span>
+      </div>
+    `).join("");
+  }).catch(()=>{});
+}
+
+function renderSwingScan(){
+  document.getElementById("swing-scan-list").innerHTML=_swingQueue.map(s=>`
+    <div class="swc">
+      <div class="sw-top">
+        <span class="sw-sym">${s.symbol} <span style="color:var(--text3);font-weight:400;font-size:9px">LTP ${fmt(s.ltp)}</span></span>
+        <span class="sw-score">SCORE: ${s.score}/100</span>
+      </div>
+      <div class="sw-tags">${s.tags.map(t=>`<span class="sw-tag">${t}</span>`).join("")}</div>
+      <div class="sw-levels">
+        <div class="sw-lv"><span class="sw-ll">RESIST</span> <span class="sw-lv2">${fmt(s.resistance)}</span></div>
+        <div class="sw-lv"><span class="sw-ll">DIST</span> <span class="sw-lv2" style="color:var(--warn)">${fmt(s.dist_to_resist)}%</span></div>
+        <div class="sw-lv"><span class="sw-ll">ATR VS MED</span> <span class="sw-lv2" style="color:var(--amber)">${fmt(s.atr_vs_median)}x</span></div>
+        <div class="sw-lv"><span class="sw-ll">ENTRY</span> <span class="sw-lv2" style="color:var(--ice)">${fmt(s.entry)}</span></div>
+        <div class="sw-lv"><span class="sw-ll">TGT LOW</span> <span class="sw-lv2" style="color:var(--phos)">${fmt(s.target_low)}</span></div>
+        <div class="sw-lv"><span class="sw-ll">STOP LOSS</span> <span class="sw-lv2" style="color:var(--bear)">${fmt(s.stop_loss)}</span></div>
+      </div>
+    </div>
+  `).join("");
+}
+
+function populateOcSymSel(){
+  const sel=document.getElementById("oc-sym-sel");
+  if(sel.options.length>1) return;
+  fetch("/api/option_chain").then(r=>r.json()).then(d=>{
+    _optChains=d;
+    Object.keys(d).sort().forEach(sym=>{
+      const opt=document.createElement("option");
+      opt.value=sym; opt.textContent=sym;
+      sel.appendChild(opt);
+    });
+  }).catch(()=>{});
+}
+
+function loadOptionChain(){
+  const sym=document.getElementById("oc-sym-sel").value;
+  if(!sym) return;
+  if(_optChains[sym]) renderOptionChain(_optChains[sym]);
+  else socket.emit("request_option_chain",{symbol:sym});
+}
+
+function renderOptionChain(c){
+  if(!c || c.error){
+    document.getElementById("oc-hdr-data").innerHTML=`<span style="color:var(--bear)">Data not available</span>`;
+    document.getElementById("oc-body").innerHTML="";
+    return;
+  }
+  const bull=c.pcr_signal==="BULLISH";
+  const bear=c.pcr_signal==="BEARISH";
+  document.getElementById("oc-hdr-data").innerHTML=`
+    <div class="oc-kv"><span class="oc-k">EXPIRY</span><span class="oc-v" style="color:var(--ice)">${c.expiry}</span></div>
+    <div class="oc-kv"><span class="oc-k">PCR</span><span class="oc-v ${bull?"pcr-bull":bear?"pcr-bear":"pcr-neu"}">${fmt(c.pcr)}</span></div>
+    <div class="oc-kv"><span class="oc-k">MAX PAIN</span><span class="oc-v" style="color:var(--amber)">${c.max_pain}</span></div>
+    <div class="oc-kv"><span class="oc-k">IV RANK</span><span class="oc-v" style="${c.iv_rank>70?'color:var(--warn)':''}">${fmt(c.iv_rank,1)}</span></div>
+    <div class="oc-kv"><span class="oc-k">RESIST</span><span class="oc-v" style="color:var(--bear2)">${c.resistance}</span></div>
+    <div class="oc-kv"><span class="oc-k">SUPPORT</span><span class="oc-v" style="color:var(--phos2)">${c.support}</span></div>
+  `;
+  const calls=c.oi_changes.filter(x=>x.type==="CE").sort((a,b)=>a.strike-b.strike);
+  const puts=c.oi_changes.filter(x=>x.type==="PE").sort((a,b)=>a.strike-b.strike);
+  const strikes=[...new Set([...calls.map(c=>c.strike),...puts.map(p=>p.strike)])].sort((a,b)=>a-b);
+  
+  document.getElementById("oc-body").innerHTML=strikes.map(k=>{
+    const ce=calls.find(x=>x.strike===k)||{};
+    const pe=puts.find(x=>x.strike===k)||{};
+    const cc=ce.oi_chg>0?"oc-chg-pos":ce.oi_chg<0?"oc-chg-neg":"";
+    const pc=pe.oi_chg>0?"oc-chg-pos":pe.oi_chg<0?"oc-chg-neg":"";
+    return `<tr>
+      <td class="oc-ce">${kfmt(ce.oi||0)}</td>
+      <td class="${cc}">${ce.oi_chg>0?"+":""}${kfmt(ce.oi_chg||0)}</td>
+      <td>${fmt(ce.ltp)}</td>
+      <td style="color:var(--text3)">${fmt((ce.iv||0)*100,1)}</td>
+      <td style="font-weight:700;color:var(--amber);background:var(--bg0)">${k}</td>
+      <td style="color:var(--text3)">${fmt((pe.iv||0)*100,1)}</td>
+      <td>${fmt(pe.ltp)}</td>
+      <td class="${pc}">${pe.oi_chg>0?"+":""}${kfmt(pe.oi_chg||0)}</td>
+      <td class="oc-pe">${kfmt(pe.oi||0)}</td>
+    </tr>`;
+  }).join("");
+}
+
+function triggerScan(){
+  fetch("/api/swings/scan",{method:"POST"});
+  document.getElementById("swing-scan-list").innerHTML="<div style='padding:10px;color:var(--ice)'>Scan triggered... check back shortly.</div>";
+}
+
+function triggerRetrain(){
+  fetch("/api/ml_retrain",{method:"POST"});
+}
+
+function updateRetrainStatus(s){
+  const el=document.getElementById("retrain-area");
+  if(s.state==="idle" || s.state==="not_init"){
+    el.innerHTML="Idle.";
+  } else if(s.state==="building_dataset"){
+    el.innerHTML=`<span style="color:var(--amber)">Building dataset from Parquet cache...</span>`;
+  } else if(s.state==="training"){
+    el.innerHTML=`<span style="color:var(--ice)">Training on ${s.rows} rows...</span>`;
+  } else if(s.state==="complete"){
+    el.innerHTML=`<span style="color:var(--phos)">Complete. Trained on ${s.rows} rows.</span>`;
+  } else if(s.state==="failed"){
+    el.innerHTML=`<span style="color:var(--bear)">Failed: ${s.reason}</span>`;
+  }
+}
+
+// Init polling for status
+setInterval(()=>{
+  fetch("/api/status").then(r=>r.json()).then(d=>{
+    updateTopbar(d);
+    if(d.ml_retrain) updateRetrainStatus(d.ml_retrain);
+  }).catch(()=>{});
+}, 5000);
+
+</script>
+</body>
+</html>
